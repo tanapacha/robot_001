@@ -1,12 +1,5 @@
 import { GOOGLE_FORM_RESPONSE_URL } from '../data/rulesData';
 import {
-  DEMO_APPEALS,
-  DEMO_KNOCKOUT_SLOTS,
-  DEMO_LEAGUE_MATCHES,
-  DEMO_RECORD_SCORES,
-  DEMO_TEAMS,
-} from '../data/initialDemoData';
-import {
   AppealSubmission,
   CompetitionConfig,
   KnockoutSlot,
@@ -24,7 +17,6 @@ const LS_SCORES_KEY = 'cenpu_robotics_scores_v1';
 const LS_LEAGUE_KEY = 'cenpu_robotics_league_v1';
 const LS_KNOCKOUT_KEY = 'cenpu_robotics_knockout_v1';
 const LS_APPEALS_KEY = 'cenpu_robotics_appeals_v1';
-const LS_DEMO_MODE_KEY = 'cenpu_robotics_demo_mode_v1';
 
 const CONSENT_TEXTS = [
   'ข้าพเจ้าและทีมงานขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง และยินยอมปฏิบัติตามกติกาการแข่งขัน รวมถึงคำตัดสินของคณะกรรมการถือเป็นที่สิ้นสุด',
@@ -58,28 +50,6 @@ export function getConfig(): CompetitionConfig {
 
 export function saveConfig(cfg: CompetitionConfig): void {
   localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(cfg));
-}
-
-export function isDemoDataEnabled(): boolean {
-  const v = localStorage.getItem(LS_DEMO_MODE_KEY);
-  return v === null ? true : v === 'true';
-}
-
-export function setDemoDataEnabled(enabled: boolean): void {
-  localStorage.setItem(LS_DEMO_MODE_KEY, String(enabled));
-  if (!enabled) {
-    localStorage.setItem(LS_TEAMS_KEY, JSON.stringify([]));
-    localStorage.setItem(LS_SCORES_KEY, JSON.stringify([]));
-    localStorage.setItem(LS_LEAGUE_KEY, JSON.stringify([]));
-    localStorage.setItem(LS_KNOCKOUT_KEY, JSON.stringify([]));
-    localStorage.setItem(LS_APPEALS_KEY, JSON.stringify([]));
-  } else {
-    localStorage.removeItem(LS_TEAMS_KEY);
-    localStorage.removeItem(LS_SCORES_KEY);
-    localStorage.removeItem(LS_LEAGUE_KEY);
-    localStorage.removeItem(LS_KNOCKOUT_KEY);
-    localStorage.removeItem(LS_APPEALS_KEY);
-  }
 }
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -189,13 +159,12 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
     }
   }
 
-  const demo = isDemoDataEnabled();
   return {
-    teams: readLocal(LS_TEAMS_KEY, demo ? DEMO_TEAMS : []),
-    recordScores: readLocal(LS_SCORES_KEY, demo ? DEMO_RECORD_SCORES : []),
-    leagueMatches: readLocal(LS_LEAGUE_KEY, demo ? DEMO_LEAGUE_MATCHES : []),
-    knockoutSlots: readLocal(LS_KNOCKOUT_KEY, demo ? DEMO_KNOCKOUT_SLOTS : []),
-    appeals: readLocal(LS_APPEALS_KEY, demo ? DEMO_APPEALS : []),
+    teams: readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []),
+    recordScores: readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []),
+    leagueMatches: readLocal<LeagueMatch[]>(LS_LEAGUE_KEY, []),
+    knockoutSlots: readLocal<KnockoutSlot[]>(LS_KNOCKOUT_KEY, []),
+    appeals: readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []),
     source: 'local',
   };
 }
@@ -251,12 +220,8 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
 
   await submitDirectToGoogleForm(payload, finalDriveUrl);
 
-  const demo = isDemoDataEnabled();
-  const currentTeams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, demo ? DEMO_TEAMS : []);
-  const currentScores = readLocal<MissionRecordScore[]>(
-    LS_SCORES_KEY,
-    demo ? DEMO_RECORD_SCORES : []
-  );
+  const currentTeams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
+  const currentScores = readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []);
 
   const nextIndex = currentTeams.length + 1;
   const teamCode = `CE70-${String(nextIndex).padStart(3, '0')}`;
@@ -340,8 +305,7 @@ export async function updateTeamAdmin(
     return Boolean(data && data.ok);
   }
 
-  const demo = isDemoDataEnabled();
-  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, demo ? DEMO_TEAMS : []);
+  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
   const updated = teams.map((t) => (t.teamCode === teamCode ? { ...t, ...patch } : t));
   localStorage.setItem(LS_TEAMS_KEY, JSON.stringify(updated));
   return true;
@@ -378,11 +342,7 @@ export async function updateMissionRecordAdmin(
     return Boolean(data && data.ok);
   }
 
-  const demo = isDemoDataEnabled();
-  const scores = readLocal<MissionRecordScore[]>(
-    LS_SCORES_KEY,
-    demo ? DEMO_RECORD_SCORES : []
-  );
+  const scores = readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []);
   const exists = scores.some((s) => s.teamCode === normalized.teamCode);
   const updated = exists
     ? scores.map((s) => (s.teamCode === normalized.teamCode ? normalized : s))
@@ -435,8 +395,7 @@ export async function submitMatchAppeal(appeal: {
   }
 
   const appealId = `AP-${Date.now().toString().slice(-6)}`;
-  const demo = isDemoDataEnabled();
-  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, demo ? DEMO_APPEALS : []);
+  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []);
   const item: AppealSubmission = {
     id: appealId,
     createdAt: new Date().toISOString(),
@@ -506,8 +465,7 @@ export async function uploadTeamDocuments(params: {
   }
 
   // โหมดพรีวิว/ทดสอบในเครื่อง (ยังไม่เชื่อมต่อ Apps Script URL)
-  const demo = isDemoDataEnabled();
-  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, demo ? DEMO_TEAMS : []);
+  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
   const target = teams.find((t) => t.teamCode.toUpperCase() === normalizedCode);
   if (!target) {
     return { ok: false, error: `ไม่พบรหัสทีม ${normalizedCode} ในระบบ` };
@@ -594,8 +552,7 @@ export async function updateAppealStatusAdmin(
     return Boolean(data && data.ok);
   }
 
-  const demo = isDemoDataEnabled();
-  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, demo ? DEMO_APPEALS : []);
+  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []);
   const next = appeals.map((a) => (a.id === appealId ? { ...a, status } : a));
   localStorage.setItem(LS_APPEALS_KEY, JSON.stringify(next));
   return true;

@@ -14,3 +14,15 @@ deploy/
 .env
 .env.local
 .env.*.local
+
+# Local-only prototypes, zips & old root build duplicates
+test/
+/assets/
+/logos/
+/bento-arena.jpg
+/bento-trophy.jpg
+/hero-robot.jpg
+/_redirects
+competitor-badge-model.html
+โปรเตอร์.jpeg
+

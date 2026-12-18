@@ -28,11 +28,9 @@ import {
 import {
   exportScoresToCsv,
   exportTeamsToCsv,
-  isDemoDataEnabled,
   openPrintableTeamSheet,
   saveArenaStateAdmin,
   saveConfig,
-  setDemoDataEnabled,
   testBackendConnection,
   updateAppealStatusAdmin,
   updateMissionRecordAdmin,
@@ -88,7 +86,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   }>({ testing: false });
 
   const [draftConfig, setDraftConfig] = useState<CompetitionConfig>(config);
-  const [demoEnabled, setDemoEnabled] = useState<boolean>(isDemoDataEnabled());
   const [editableScores, setEditableScores] = useState<Record<string, MissionRecordScore>>({});
   const [editableMatches, setEditableMatches] = useState<LeagueMatch[]>(leagueMatches);
   const [editableKnockout, setEditableKnockout] = useState<KnockoutSlot[]>(knockoutSlots);
@@ -210,13 +207,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     onConfigChange(draftConfig);
     onRefreshAll(adminKey);
     notify('บันทึกการตั้งค่าและลิงก์ Google Apps Script แล้ว');
-  };
-
-  const handleToggleDemo = (enable: boolean) => {
-    setDemoDataEnabled(enable);
-    setDemoEnabled(enable);
-    onRefreshAll(adminKey);
-    notify(enable ? 'โหลดข้อมูลตัวอย่างสำหรับทดสอบแล้ว' : 'ล้างข้อมูลตัวอย่างเรียบร้อยแล้ว');
   };
 
   const handleStatusUpdate = async (
@@ -574,7 +564,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </a>
           ) : (
             <span className="chip">
-              โครงสร้าง Drive: CE-NPU_Robotics_2570 / ชื่อโรงเรียน / รหัสทีม
+              โครงสร้าง Drive: CE-NPU_Robotics_2570_เอกสารผู้สมัคร / รหัสทีม_ชื่อทีม
             </span>
           )}
         </div>
@@ -995,15 +985,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             )}
 
-            <div style={{ marginBlockStart: '1.5rem', paddingBlockStart: '1.25rem', borderBlockStart: '1px solid var(--hairline)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>ข้อมูลตัวอย่างสำหรับพรีวิว</div>
-                <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>ล้างออกเมื่อพร้อมใช้งานจริง</div>
-              </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => handleToggleDemo(!demoEnabled)}>
-                {demoEnabled ? 'ล้างข้อมูลตัวอย่าง' : 'โหลดตัวอย่างกลับมา'}
-              </button>
-            </div>
           </form>
 
           <div className="bento-card bento-card-dark col-span-6">

@@ -56,10 +56,17 @@ const INITIAL_FORM: RegistrationPayload = {
   mentorPhone: '',
   mentorEmail: '',
   robotName: '',
-  attachmentMode: 'drive_link',
+  attachmentMode: 'upload',
   driveFolderUrl: '',
   uploadedFiles: [],
   consents: [false, false, false],
+};
+
+const FILE_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
+  id_card: 'บัตรนักเรียน/ประชาชน',
+  school_letter: 'หนังสือรับรอง',
+  robot_photo: 'รูปหุ่นยนต์',
+  other: 'เอกสารเพิ่มเติม',
 };
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({
@@ -68,6 +75,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   config,
 }) => {
   const [step, setStep] = useState<number>(0);
+  const [uploadLater, setUploadLater] = useState<boolean>(false);
   const [form, setForm] = useState<RegistrationPayload>(() => {
     try {
       const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
@@ -76,9 +84,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
         return {
           ...INITIAL_FORM,
           ...parsed,
-          attachmentMode: config.scriptUrl.trim()
-            ? parsed.attachmentMode || 'upload'
-            : parsed.attachmentMode || 'drive_link',
+          attachmentMode: 'upload',
           uploadedFiles: [],
         };
       }
@@ -87,7 +93,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     }
     return {
       ...INITIAL_FORM,
-      attachmentMode: config.scriptUrl.trim() ? 'upload' : 'drive_link',
+      attachmentMode: 'upload',
     };
   });
 
@@ -152,20 +158,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     }
 
     if (targetStep === 3) {
-      if (form.attachmentMode === 'drive_link') {
-        if (!form.driveFolderUrl.trim()) {
-          nextErrors.driveFolderUrl = 'กรุณาวางลิงก์โฟลเดอร์ Google Drive เอกสารประกอบการสมัคร';
-        } else if (!/^https?:\/\//i.test(form.driveFolderUrl.trim())) {
-          nextErrors.driveFolderUrl = 'ลิงก์ต้องขึ้นต้นด้วย https:// (เช่น https://drive.google.com/...)';
-        }
-      } else {
-        if ((!form.uploadedFiles || form.uploadedFiles.length === 0) && !form.driveFolderUrl.trim()) {
-          nextErrors.uploadedFiles = 'กรุณาเลือกไฟล์อย่างน้อย 1 ไฟล์ หรือสลับไปวางลิงก์ Google Drive';
-        }
-        if (!config.scriptUrl.trim() && !form.driveFolderUrl.trim()) {
-          nextErrors.uploadedFiles =
-            'กรุณาวางลิงก์โฟลเดอร์ Google Drive ด้านล่างด้วย เพื่อให้บันทึกเข้า Google Form ได้ครบถ้วน (หรือเชื่อม Apps Script ในหน้าสตาฟ)';
-        }
+      if (!uploadLater && (!form.uploadedFiles || form.uploadedFiles.length === 0)) {
+        nextErrors.uploadedFiles =
+          'กรุณาแนบเอกสารอย่างน้อย 1 ไฟล์ หรือติ๊ก "ส่งเอกสารเพิ่มเติมภายหลังด้วยรหัสทีม"';
       }
 
       if (!form.consents[0] || !form.consents[1] || !form.consents[2]) {
@@ -330,25 +325,44 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
         />
 
         <div
+          className="bento-card"
+          style={{
+            marginBlockStart: '1.15rem',
+            padding: '1rem 1.2rem',
+            fontSize: '0.86rem',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--text-primary)', marginBlockEnd: '0.35rem' }}>
+            <FolderOpen size={16} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+            สร้างโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานแล้ว
+          </div>
+          <div>
+            โฟลเดอร์ชื่อ <code className="mono" style={{ fontWeight: 700 }}>{receipt.teamCode}_{receipt.teamName}</code> ถูกจัดเก็บไว้ในระบบอย่างปลอดภัย (สิทธิ์ดูอย่างเดียว) หากต้องการส่งไฟล์เพิ่มเติมหรือแก้ไขเอกสารทีหลัง สามารถใช้ <strong>รหัสทีม ({receipt.teamCode}) + เบอร์โทรติดต่อหลัก</strong> อัปโหลดเพิ่มได้ที่หน้า <strong>รายชื่อทีม</strong>
+          </div>
+        </div>
+
+        <div
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'center',
             gap: '0.75rem',
-            marginBlockStart: '1.5rem',
+            marginBlockStart: '1.35rem',
           }}
         >
           <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
-            ดูทำเนียบทีมที่สมัครแล้ว
+            ดูทำเนียบทีม / ส่งเอกสารเพิ่ม
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => {
               setReceipt(null);
+              setUploadLater(false);
               setForm({
                 ...INITIAL_FORM,
-                attachmentMode: config.scriptUrl.trim() ? 'upload' : 'drive_link',
+                attachmentMode: 'upload',
               });
               setStep(0);
             }}
@@ -373,7 +387,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       Boolean(form.teamName.trim() && form.school.trim() && form.email.trim()),
       filledMembersCount >= 2 && Boolean(form.mentorName.trim()),
       Boolean(form.robotName.trim()),
-      (form.driveFolderUrl.trim() !== '' || (form.uploadedFiles?.length || 0) > 0) &&
+      (uploadLater || (form.uploadedFiles?.length || 0) > 0) &&
         form.consents.every(Boolean),
     ].filter(Boolean).length /
       4) *
@@ -883,167 +897,88 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               ส่วนที่ 4: แนบเอกสารและยืนยันคำรับรอง
             </h2>
 
-            <div style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))', marginBlockEnd: '1.25rem' }}>
-              <label
-                className="checkbox-row"
-                style={{
-                  borderColor: form.attachmentMode === 'drive_link' ? 'var(--brand-red)' : undefined,
-                  background: form.attachmentMode === 'drive_link' ? 'var(--brand-red-soft)' : undefined,
-                }}
-              >
+            <div style={{ marginBlockEnd: '1.25rem' }}>
+              <div className="upload-zone">
+                <UploadCloud size={28} style={{ color: 'var(--brand-red)', marginBottom: 6 }} aria-hidden="true" />
+                <div style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
+                  อัปโหลดเอกสารเข้าโฟลเดอร์ทีมใน Google Drive สาขา (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
+                </div>
+                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBlockEnd: '1rem' }}>
+                  ระบบจะสร้างโฟลเดอร์ <code className="mono">รหัสทีม_{form.teamName.trim() || 'ชื่อทีม'}</code> และจัดเก็บไฟล์ให้โดยอัตโนมัติ (ตั้งสิทธิ์ดูอย่างเดียวเพื่อความปลอดภัย)
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
+                  <label className="btn btn-secondary btn-sm">
+                    + บัตรนักเรียน/ประชาชน
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'id_card')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + หนังสือรับรอง
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'school_letter')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + ภาพถ่ายหุ่นยนต์
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'robot_photo')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + เอกสารอื่นๆ
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'other')} />
+                  </label>
+                </div>
+              </div>
+
+              {form.uploadedFiles && form.uploadedFiles.length > 0 && (
+                <ul style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {form.uploadedFiles.map((f, idx) => (
+                    <li
+                      key={`${f.name}-${idx}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.55rem 0.9rem',
+                        borderRadius: '14px',
+                        background: 'var(--bg-canvas)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span>
+                        <strong className="mono">[{FILE_CATEGORY_LABELS[f.category]}]</strong> {f.name} ({Math.round(f.size / 1024)} KB)
+                      </span>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeUploadedFile(idx)}>
+                        ลบ
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <label className="checkbox-row" style={{ marginBlockStart: '0.85rem' }}>
                 <input
-                  type="radio"
-                  name="attachmentMode"
-                  checked={form.attachmentMode === 'drive_link'}
-                  onChange={() => {
-                    setForm({ ...form, attachmentMode: 'drive_link' });
+                  type="checkbox"
+                  checked={uploadLater}
+                  onChange={(e) => {
+                    setUploadLater(e.target.checked);
                     clearFieldError('uploadedFiles');
                   }}
                 />
-                <div>
-                  <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <FolderOpen size={15} aria-hidden="true" /> วางลิงก์ Google Drive
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    บันทึกตรงเข้าช่องลิงก์ของ Google Form
-                  </div>
-                </div>
-              </label>
-
-              <label
-                className="checkbox-row"
-                style={{
-                  borderColor: form.attachmentMode === 'upload' ? 'var(--brand-red)' : undefined,
-                  background: form.attachmentMode === 'upload' ? 'var(--brand-red-soft)' : undefined,
-                }}
-              >
-                <input
-                  type="radio"
-                  name="attachmentMode"
-                  checked={form.attachmentMode === 'upload'}
-                  onChange={() => {
-                    setForm({ ...form, attachmentMode: 'upload' });
-                    clearFieldError('driveFolderUrl');
-                  }}
-                />
-                <div>
-                  <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <UploadCloud size={15} aria-hidden="true" /> อัปโหลดไฟล์ผ่านหน้าเว็บ
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    สร้างโฟลเดอร์เข้า Drive สาขาอัตโนมัติ
-                  </div>
-                </div>
-              </label>
-            </div>
-
-            {form.attachmentMode === 'drive_link' ? (
-              <div className="field-group">
-                <label htmlFor="reg-driveUrl" className="field-label">
-                  ลิงก์โฟลเดอร์ Google Drive (เปิดสิทธิ์ "ทุกคนที่มีลิงก์สามารถดูได้")
-                  <span className="req-star">*</span>
-                </label>
-                <input
-                  id="reg-driveUrl"
-                  type="url"
-                  autoCorrect="off"
-                  autoCapitalize="none"
-                  className="text-input"
-                  placeholder="https://drive.google.com/drive/folders/..."
-                  value={form.driveFolderUrl}
-                  aria-invalid={Boolean(errors.driveFolderUrl)}
-                  onChange={(e) => {
-                    setForm({ ...form, driveFolderUrl: e.target.value });
-                    clearFieldError('driveFolderUrl');
-                  }}
-                />
-                <span className="field-hint">
-                  รวมไฟล์: 1) สำเนาบัตรนักเรียน/ประชาชนของสมาชิกและโค้ช 2) หนังสือรับรองสถานศึกษา (ถ้ามี) 3) ภาพถ่าย/ร่างหุ่นยนต์ (ถ้ามี)
+                <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                  ยังไม่มีไฟล์ครบตอนนี้ — ขอสร้างโฟลเดอร์ทีมไว้ก่อน แล้วจะกลับมาส่งเอกสารเพิ่มทีหลังด้วย <strong>รหัสทีม</strong>
                 </span>
-                {errors.driveFolderUrl && (
-                  <span className="field-error" role="alert">
-                    <AlertCircle size={14} aria-hidden="true" />
-                    {errors.driveFolderUrl}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div style={{ marginBlockEnd: '1.25rem' }}>
-                <div className="upload-zone">
-                  <UploadCloud size={28} style={{ color: 'var(--brand-red)', marginBottom: 6 }} aria-hidden="true" />
-                  <div style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
-                    อัปโหลดไฟล์ PDF / JPG / PNG (ไม่เกิน 8MB ต่อไฟล์)
-                  </div>
-                  <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBlockEnd: '1rem' }}>
-                    เลือกแนบแยกประเภท ระบบสร้างโฟลเดอร์ชื่อทีมให้อัตโนมัติ
-                  </p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
-                    <label className="btn btn-secondary btn-sm">
-                      + บัตรนักเรียน/ประชาชน
-                      <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'id_card')} />
-                    </label>
-                    <label className="btn btn-secondary btn-sm">
-                      + หนังสือรับรอง
-                      <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'school_letter')} />
-                    </label>
-                    <label className="btn btn-secondary btn-sm">
-                      + ภาพถ่ายหุ่นยนต์
-                      <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'robot_photo')} />
-                    </label>
-                  </div>
+              </label>
+
+              {!config.scriptUrl.trim() && (
+                <div style={{ marginBlockStart: '0.75rem', padding: '0.75rem 1rem', borderRadius: '14px', background: 'var(--status-warn-bg)', fontSize: '0.82rem', color: 'var(--status-warn)' }}>
+                  <strong>โหมดทดสอบในเครื่อง:</strong> ระบบยังไม่ได้เชื่อม Google Apps Script URL (เชื่อมได้ที่หน้าสตาฟ → แท็บเชื่อมระบบ) เมื่อเชื่อมแล้วไฟล์ทั้งหมดจะถูกอัปโหลดเข้า Google Drive ของสาขาโดยอัตโนมัติ
                 </div>
+              )}
 
-                {form.uploadedFiles && form.uploadedFiles.length > 0 && (
-                  <ul style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                    {form.uploadedFiles.map((f, idx) => (
-                      <li
-                        key={`${f.name}-${idx}`}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          alignItems: 'center',
-                          padding: '0.55rem 0.9rem',
-                          borderRadius: '14px',
-                          background: 'var(--bg-canvas)',
-                          fontSize: '0.85rem',
-                        }}
-                      >
-                        <span>
-                          <strong className="mono">[{f.category}]</strong> {f.name} ({Math.round(f.size / 1024)} KB)
-                        </span>
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeUploadedFile(idx)}>
-                          ลบ
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-
-                {!config.scriptUrl.trim() && (
-                  <div style={{ marginBlockStart: '0.85rem', padding: '0.9rem 1rem', borderRadius: '16px', background: 'var(--status-warn-bg)', fontSize: '0.84rem', color: 'var(--status-warn)' }}>
-                    <strong>โหมดเชื่อมต่อตรง Google Form:</strong> เมื่อวางลิงก์ Apps Script ในหน้าสตาฟแล้วจะอัปโหลดเข้า Drive อัตโนมัติ ระหว่างนี้สามารถวางลิงก์ Drive สำรองด้านล่างได้:
-                    <input
-                      type="url"
-                      className="text-input"
-                      style={{ marginTop: 8, background: '#ffffff' }}
-                      placeholder="https://drive.google.com/drive/folders/..."
-                      value={form.driveFolderUrl}
-                      onChange={(e) => {
-                        setForm({ ...form, driveFolderUrl: e.target.value });
-                        clearFieldError('uploadedFiles');
-                      }}
-                    />
-                  </div>
-                )}
-
-                {errors.uploadedFiles && (
-                  <span className="field-error" role="alert" style={{ marginTop: 8 }}>
-                    <AlertCircle size={14} aria-hidden="true" />
-                    {errors.uploadedFiles}
-                  </span>
-                )}
-              </div>
-            )}
+              {errors.uploadedFiles && (
+                <span className="field-error" role="alert" style={{ marginTop: 8 }}>
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {errors.uploadedFiles}
+                </span>
+              )}
+            </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
               <div className="field-label">

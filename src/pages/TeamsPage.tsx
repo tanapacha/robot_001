@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,13 +9,23 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  UploadCloud,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
-import { PageId, RegisteredTeam, VerificationStatus } from '../types';
+import { PageId, RegisteredTeam, UploadedFilePayload, VerificationStatus } from '../types';
+import { fileToBase64, uploadTeamDocuments } from '../services/competitionService';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
+
+const UPLOAD_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
+  id_card: 'บัตรนักเรียน/ประชาชน',
+  school_letter: 'หนังสือรับรอง',
+  robot_photo: 'รูปหุ่นยนต์',
+  other: 'เอกสารเพิ่มเติม',
+};
 
 interface TeamsPageProps {
   teams: RegisteredTeam[];
@@ -61,6 +71,75 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | VerificationStatus>('all');
   const [viewMode, setViewMode] = useState<'bento' | 'list'>('list');
 
+  // Late document upload panel state
+  const [showUploadPanel, setShowUploadPanel] = useState(false);
+  const [uploadTeamCode, setUploadTeamCode] = useState('');
+  const [uploadPhone, setUploadPhone] = useState('');
+  const [uploadFiles, setUploadFiles] = useState<UploadedFilePayload[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [uploadResult, setUploadResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const uploadPanelRef = useRef<HTMLDivElement>(null);
+
+  const openUploadForTeam = (teamCode = '') => {
+    if (teamCode) setUploadTeamCode(teamCode);
+    setUploadResult(null);
+    setShowUploadPanel(true);
+    setTimeout(() => {
+      uploadPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  const handleExtraFileSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    category: UploadedFilePayload['category']
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    setUploadResult(null);
+    const converted: UploadedFilePayload[] = [];
+    for (const file of files) {
+      if (file.size > 8 * 1024 * 1024) {
+        setUploadResult({
+          ok: false,
+          message: `ไฟล์ ${file.name} มีขนาดเกิน 8MB กรุณาย่อไฟล์ก่อนอัปโหลด`,
+        });
+        continue;
+      }
+      const base64 = await fileToBase64(file);
+      converted.push({
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        base64,
+        category,
+      });
+    }
+    setUploadFiles((prev) => [...prev, ...converted]);
+    e.target.value = '';
+  };
+
+  const handleExtraUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUploadResult(null);
+    setUploading(true);
+    const res = await uploadTeamDocuments({
+      teamCode: uploadTeamCode,
+      verifyPhone: uploadPhone,
+      files: uploadFiles,
+    });
+    setUploading(false);
+    if (!res.ok) {
+      setUploadResult({ ok: false, message: res.error || 'อัปโหลดไฟล์ไม่สำเร็จ' });
+      return;
+    }
+    setUploadResult({
+      ok: true,
+      message: `อัปโหลด ${res.uploadedCount || uploadFiles.length} ไฟล์เข้าโฟลเดอร์ทีม ${res.teamCode}${res.teamName ? ` (${res.teamName})` : ''} เรียบร้อยแล้ว`,
+    });
+    setUploadFiles([]);
+    onRefresh();
+  };
+
   const q = query.trim().toLowerCase();
   const filtered = teams.filter((t) => {
     if (statusFilter !== 'all' && t.status !== statusFilter) return false;
@@ -98,6 +177,14 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
             </button>
             <button
               type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => openUploadForTeam()}
+            >
+              <UploadCloud size={15} aria-hidden="true" />
+              ส่งเอกสารเพิ่ม
+            </button>
+            <button
+              type="button"
               className="btn btn-primary btn-sm"
               onClick={() => onNavigate('register')}
             >
@@ -107,6 +194,156 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
           </>
         }
       />
+
+      {showUploadPanel && (
+        <div
+          ref={uploadPanelRef}
+          className="bento-card"
+          style={{ marginBlockEnd: '1.5rem', padding: '1.5rem' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBlockEnd: '1rem' }}>
+            <div>
+              <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
+                UPLOAD ADDITIONAL DOCUMENTS
+              </span>
+              <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem' }}>
+                ส่งเอกสารเพิ่มเติม / แก้ไขไฟล์เข้าโฟลเดอร์ทีม
+              </h2>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ เพื่ออัปโหลดไฟล์เข้าโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานอย่างปลอดภัย
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="ปิดหน้าต่างส่งเอกสารเพิ่ม"
+              onClick={() => setShowUploadPanel(false)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={handleExtraUploadSubmit}>
+            <div className="form-grid-2" style={{ marginBlockEnd: '1rem' }}>
+              <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                <label htmlFor="late-teamCode" className="field-label">
+                  รหัสทีม (Team Code)<span className="req-star">*</span>
+                </label>
+                <input
+                  id="late-teamCode"
+                  type="text"
+                  className="text-input mono"
+                  placeholder="เช่น CE70-001"
+                  value={uploadTeamCode}
+                  onChange={(e) => setUploadTeamCode(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                <label htmlFor="late-phone" className="field-label">
+                  เบอร์โทรติดต่อหลัก หรือเบอร์โค้ช (ยืนยันตัวตน)<span className="req-star">*</span>
+                </label>
+                <input
+                  id="late-phone"
+                  type="tel"
+                  inputMode="tel"
+                  className="text-input"
+                  placeholder="08X-XXX-XXXX"
+                  value={uploadPhone}
+                  onChange={(e) => setUploadPhone(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="upload-zone" style={{ padding: '1.15rem' }}>
+              <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBlockEnd: '0.65rem' }}>
+                เลือกไฟล์ที่ต้องการส่งเพิ่ม (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
+                <label className="btn btn-secondary btn-sm">
+                  + บัตรนักเรียน/ประชาชน
+                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'id_card')} />
+                </label>
+                <label className="btn btn-secondary btn-sm">
+                  + หนังสือรับรอง
+                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'school_letter')} />
+                </label>
+                <label className="btn btn-secondary btn-sm">
+                  + ภาพถ่ายหุ่นยนต์
+                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'robot_photo')} />
+                </label>
+                <label className="btn btn-secondary btn-sm">
+                  + เอกสารอื่นๆ
+                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'other')} />
+                </label>
+              </div>
+            </div>
+
+            {uploadFiles.length > 0 && (
+              <ul style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                {uploadFiles.map((f, idx) => (
+                  <li
+                    key={`${f.name}-${idx}`}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '0.5rem 0.85rem',
+                      borderRadius: '12px',
+                      background: 'var(--bg-canvas)',
+                      fontSize: '0.84rem',
+                    }}
+                  >
+                    <span>
+                      <strong className="mono">[{UPLOAD_CATEGORY_LABELS[f.category]}]</strong> {f.name} ({Math.round(f.size / 1024)} KB)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setUploadFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      ลบ
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {uploadResult && (
+              <div
+                role="status"
+                style={{
+                  marginBlockStart: '0.85rem',
+                  padding: '0.7rem 0.95rem',
+                  borderRadius: '12px',
+                  fontSize: '0.85rem',
+                  fontWeight: 600,
+                  background: uploadResult.ok ? 'var(--status-ok-bg)' : 'var(--status-danger-bg)',
+                  color: uploadResult.ok ? 'var(--status-ok)' : 'var(--status-danger)',
+                }}
+              >
+                {uploadResult.message}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginBlockStart: '1rem' }}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowUploadPanel(false)}>
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                className="btn btn-primary btn-sm"
+                disabled={uploading || uploadFiles.length === 0}
+              >
+                <UploadCloud size={15} aria-hidden="true" />
+                {uploading ? 'กำลังอัปโหลด...' : `อัปโหลดเข้าโฟลเดอร์ทีม (${uploadFiles.length} ไฟล์)`}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Unified Porcelain Metric Ribbon */}
       <div className="porcelain-metric-ribbon" role="region" aria-label="สรุปจำนวนทีมผู้สมัคร">
@@ -234,7 +471,19 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                 <span className="chip"><Users size={13} aria-hidden="true" />{t.memberCount} คน</span>
                 {t.group && <span className="chip chip-dark mono">กลุ่ม {t.group}</span>}
               </div>
-              <div className="team-row-status">{renderStatusPill(t.status)}</div>
+              <div className="team-row-status" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                {renderStatusPill(t.status)}
+                {t.status === 'revision' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => openUploadForTeam(t.teamCode)}
+                  >
+                    <UploadCloud size={13} aria-hidden="true" />
+                    ส่งไฟล์เพิ่ม
+                  </button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
@@ -291,6 +540,17 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                   <div style={{ fontSize: '0.78rem', color: 'var(--status-warn)', fontWeight: 500 }}>
                     หมายเหตุ: {t.statusNote}
                   </div>
+                )}
+                {t.status === 'revision' && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                    onClick={() => openUploadForTeam(t.teamCode)}
+                  >
+                    <UploadCloud size={13} aria-hidden="true" />
+                    ส่งเอกสารเพิ่มเติม
+                  </button>
                 )}
               </div>
             </SpotlightCard>
