@@ -6,13 +6,16 @@ import {
   FolderOpen,
   KeyRound,
   LogOut,
+  Mail,
   Printer,
   QrCode,
   RefreshCw,
   Save,
   Search,
+  Send,
   Settings,
   Shuffle,
+  Trash2,
   Trophy,
   Users,
   Wifi,
@@ -28,6 +31,8 @@ import {
   VerificationStatus,
 } from '../types';
 import {
+  broadcastScheduleEmailAdmin,
+  deleteTeamAdmin,
   exportScoresToCsv,
   exportTeamsToCsv,
   openPrintableTeamSheet,
@@ -54,6 +59,7 @@ interface AdminPageProps {
   config: CompetitionConfig;
   dataSource: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
+  emailQuota?: number | null;
   onConfigChange: (cfg: CompetitionConfig) => void;
   onRefreshAll: (adminKey?: string) => void;
 }
@@ -70,6 +76,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   config,
   dataSource,
   rootDriveFolderUrl = '',
+  emailQuota = null,
   onConfigChange,
   onRefreshAll,
 }) => {
@@ -94,6 +101,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [editableScores, setEditableScores] = useState<Record<string, MissionRecordScore>>({});
   const [editableMatches, setEditableMatches] = useState<LeagueMatch[]>(leagueMatches);
   const [editableKnockout, setEditableKnockout] = useState<KnockoutSlot[]>(knockoutSlots);
+  const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
+  const [broadcastSubject, setBroadcastSubject] = useState(
+    'อัปเดตตารางการแข่งขันและสายการแข่งขัน EDU ZERO ERROR ภารกิจไร้พลาด'
+  );
+  const [broadcastMessage, setBroadcastMessage] = useState(
+    'คณะกรรมการได้อัปเดตสายการแข่งขันและตารางคะแนนล่าสุดบนเว็บไซต์แล้ว กรุณาตรวจสอบรายละเอียดและเตรียมความพร้อมก่อนลงสนาม'
+  );
+  const [isBroadcasting, setIsBroadcasting] = useState(false);
+  const [broadcastResult, setBroadcastResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const verifiedCount = useMemo(
     () => teams.filter((t) => t.status === 'verified').length,
@@ -217,11 +233,63 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleStatusUpdate = async (
     teamCode: string,
     status: VerificationStatus,
-    group?: 'A' | 'B' | 'C' | 'D' | ''
+    group?: 'A' | 'B' | 'C' | 'D' | '',
+    statusNote?: string,
+    notifyEmail?: boolean
   ) => {
-    await updateTeamAdmin(adminKey, teamCode, { status, group });
+    const res = await updateTeamAdmin(adminKey, teamCode, {
+      status,
+      group,
+      statusNote,
+      notifyEmail,
+    });
     onRefreshAll(adminKey);
-    notify(`อัปเดตสถานะทีม ${teamCode} แล้ว`);
+    if (res.emailSent) {
+      notify(`อัปเดตทีม ${teamCode} และส่งอีเมลแจ้งเตือนเรียบร้อยแล้ว`);
+    } else if (res.emailError) {
+      notify(`อัปเดตทีม ${teamCode} แล้ว (ยังส่งเมลไม่ได้: กรุณากดอนุญาตสิทธิ์ MailApp ใน Apps Script)`);
+    } else {
+      notify(`อัปเดตข้อมูลทีม ${teamCode} แล้ว`);
+    }
+  };
+
+  const handleDeleteTeam = async (t: RegisteredTeam) => {
+    const confirmed = window.confirm(
+      `ยืนยันการลบทีม ${t.teamCode} (${t.teamName})?\nระบบจะลบข้อมูลออกจากชีตและย้ายโฟลเดอร์ Drive ลงถังขยะ`
+    );
+    if (!confirmed) return;
+    const res = await deleteTeamAdmin(adminKey, t.teamCode);
+    if (res.ok) {
+      onRefreshAll(adminKey);
+      notify(`ลบทีม ${t.teamCode} เรียบร้อยแล้ว`);
+    } else {
+      notify(res.error || 'ลบทีมไม่สำเร็จ');
+    }
+  };
+
+  const handleBroadcastSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (teams.length === 0) return;
+    setIsBroadcasting(true);
+    setBroadcastResult(null);
+    const res = await broadcastScheduleEmailAdmin(adminKey, broadcastSubject, broadcastMessage);
+    setIsBroadcasting(false);
+    if (!res.ok) {
+      setBroadcastResult({ ok: false, text: res.error || 'ส่งอีเมลไม่สำเร็จ' });
+      return;
+    }
+    if ((res.sentCount || 0) === 0 && res.lastError) {
+      setBroadcastResult({
+        ok: false,
+        text: `ยังส่งอีเมลไม่ได้ (${res.lastError}) — กรุณากด Run initSetup ใน Apps Script เพื่ออนุญาตสิทธิ์ส่งอีเมล 1 ครั้ง`,
+      });
+      return;
+    }
+    setBroadcastResult({
+      ok: true,
+      text: `ส่งอีเมลแจ้งตารางแข่งขันสำเร็จ ${res.sentCount} ทีม${res.failedCount ? ` (ไม่สำเร็จ ${res.failedCount} ทีม)` : ''}`,
+    });
+    onRefreshAll(adminKey);
   };
 
   const handleAutoDrawGroups = async () => {
@@ -480,11 +548,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <th>โรงเรียน &amp; ติดต่อ</th>
                 <th>เอกสารแนบ</th>
                 <th>กลุ่ม</th>
-                <th>สถานะเอกสาร</th>
+                <th>สถานะเอกสาร &amp; แจ้งเตือนทางเมล</th>
+                <th>จัดการ</th>
               </tr>
             </thead>
             <tbody>
-              {filteredTeams.map((t) => (
+              {filteredTeams.map((t) => {
+                const draftNote = noteDrafts[t.teamCode] ?? (t.statusNote || '');
+                return (
                 <tr key={t.teamCode}>
                   <td>
                     <div className="mono" style={{ fontSize: '0.74rem', color: 'var(--brand-red)', fontWeight: 700 }}>
@@ -520,7 +591,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.7rem', width: '6.8rem' }}
                       value={t.group || ''}
                       onChange={(e) =>
-                        handleStatusUpdate(t.teamCode, t.status, e.target.value as 'A' | 'B' | 'C' | 'D' | '')
+                        handleStatusUpdate(
+                          t.teamCode,
+                          t.status,
+                          e.target.value as 'A' | 'B' | 'C' | 'D' | '',
+                          draftNote,
+                          false
+                        )
                       }
                     >
                       <option value="">รอจับ</option>
@@ -531,20 +608,65 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </select>
                   </td>
                   <td>
-                    <select
-                      aria-label={`สถานะทีม ${t.teamName}`}
-                      className="select-input"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.7rem', width: '10.5rem' }}
-                      value={t.status}
-                      onChange={(e) => handleStatusUpdate(t.teamCode, e.target.value as VerificationStatus, t.group)}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', minWidth: '14rem' }}>
+                      <select
+                        aria-label={`สถานะทีม ${t.teamName}`}
+                        className="select-input"
+                        style={{ minBlockSize: '2.25rem', padding: '0.3rem 0.7rem' }}
+                        value={t.status}
+                        onChange={(e) =>
+                          handleStatusUpdate(
+                            t.teamCode,
+                            e.target.value as VerificationStatus,
+                            t.group,
+                            draftNote,
+                            true
+                          )
+                        }
+                      >
+                        <option value="pending">รอตรวจสอบ</option>
+                        <option value="verified">ผ่านตรวจเอกสาร (ส่งเมลแจ้ง)</option>
+                        <option value="revision">ขอแก้ไขเอกสาร (ส่งเมลแจ้ง)</option>
+                      </select>
+                      <div style={{ display: 'flex', gap: '0.35rem' }}>
+                        <input
+                          type="text"
+                          className="text-input"
+                          style={{ minBlockSize: '2rem', padding: '0.2rem 0.6rem', fontSize: '0.78rem' }}
+                          placeholder="หมายเหตุ / สิ่งที่ต้องแก้ไข..."
+                          value={draftNote}
+                          onChange={(e) =>
+                            setNoteDrafts((prev) => ({ ...prev, [t.teamCode]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          title="บันทึกหมายเหตุและส่งอีเมลแจ้งทีม"
+                          style={{ flexShrink: 0, paddingInline: '0.6rem' }}
+                          onClick={() =>
+                            handleStatusUpdate(t.teamCode, t.status, t.group, draftNote, true)
+                          }
+                        >
+                          <Mail size={13} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ color: 'var(--status-danger)' }}
+                      title={`ลบทีม ${t.teamCode}`}
+                      onClick={() => handleDeleteTeam(t)}
                     >
-                      <option value="pending">รอตรวจสอบ</option>
-                      <option value="verified">เอกสารครบ (ผ่าน)</option>
-                      <option value="revision">ขอแก้ไขเอกสาร</option>
-                    </select>
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -581,7 +703,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </a>
           ) : (
             <span className="chip">
-              โครงสร้าง Drive: CE-NPU_Robotics_2570_เอกสารผู้สมัคร / รหัสทีม_ชื่อทีม
+              โครงสร้าง Drive: EDU_ZERO_ERROR_เอกสารผู้สมัคร / รหัสทีม_ชื่อทีม
             </span>
           )}
         </div>
@@ -874,6 +996,76 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Broadcast Schedule & Scoreboard Update Email */}
+          <form className="bento-card" onSubmit={handleBroadcastSchedule}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1rem' }}>
+              <div>
+                <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <Mail size={19} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+                  ส่งอีเมลแจ้งเตือนอัปเดตตารางแข่งขันให้ทุกทีม
+                </h2>
+                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+                  ระบบจะส่งอีเมลแจ้งทุกทีม ({teams.length} ทีม) พร้อมระบุสายกลุ่มของแต่ละทีมและลิงก์หน้าตารางคะแนนสด
+                </p>
+              </div>
+              {emailQuota !== null && (
+                <span className="chip mono">
+                  โควตาเมลคงเหลือวันนี้: {emailQuota} ฉบับ
+                </span>
+              )}
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="broadcast-subject" className="field-label">หัวข้ออีเมลประกาศ</label>
+              <input
+                id="broadcast-subject"
+                type="text"
+                className="text-input"
+                value={broadcastSubject}
+                onChange={(e) => setBroadcastSubject(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="broadcast-msg" className="field-label">รายละเอียดการอัปเดตตารางแข่งขัน</label>
+              <textarea
+                id="broadcast-msg"
+                className="text-input"
+                rows={3}
+                value={broadcastMessage}
+                onChange={(e) => setBroadcastMessage(e.target.value)}
+                required
+              />
+            </div>
+
+            {broadcastResult && (
+              <div
+                role="status"
+                style={{
+                  marginBlockEnd: '0.9rem',
+                  padding: '0.7rem 0.95rem',
+                  borderRadius: 12,
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  background: broadcastResult.ok ? 'var(--status-ok-bg)' : 'var(--status-danger-bg)',
+                  color: broadcastResult.ok ? 'var(--status-ok)' : 'var(--status-danger)',
+                }}
+              >
+                {broadcastResult.text}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={isBroadcasting || teams.length === 0}
+            >
+              <Send size={15} aria-hidden="true" />
+              {isBroadcasting ? 'กำลังส่งอีเมลแจ้งทุกทีม...' : `ส่งอีเมลแจ้งเตือนทั้ง ${teams.length} ทีม`}
+            </button>
+          </form>
         </div>
       </div>
 

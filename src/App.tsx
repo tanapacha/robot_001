@@ -50,6 +50,7 @@ export const App: React.FC = () => {
   const [checkIns, setCheckIns] = useState<CheckInRecord[]>([]);
   const [dataSource, setDataSource] = useState<'apps_script' | 'local'>('local');
   const [rootDriveFolderUrl, setRootDriveFolderUrl] = useState<string>('');
+  const [emailQuota, setEmailQuota] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [headerHidden, setHeaderHidden] = useState<boolean>(false);
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
@@ -92,6 +93,9 @@ export const App: React.FC = () => {
     setDataSource(bundle.source);
     if (bundle.rootDriveFolderUrl) {
       setRootDriveFolderUrl(bundle.rootDriveFolderUrl);
+    }
+    if (bundle.emailQuota !== undefined) {
+      setEmailQuota(bundle.emailQuota);
     }
     setIsLoading(false);
   }, []);
@@ -291,6 +295,7 @@ export const App: React.FC = () => {
                 config={config}
                 dataSource={dataSource}
                 rootDriveFolderUrl={rootDriveFolderUrl}
+                emailQuota={emailQuota}
                 onConfigChange={setConfig}
                 onRefreshAll={(key) => loadData(key)}
               />

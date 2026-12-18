@@ -139,6 +139,7 @@ export interface CompetitionBundle {
   checkIns: CheckInRecord[];
   source: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
+  emailQuota?: number | null;
 }
 
 export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBundle> {
@@ -160,6 +161,7 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
           checkIns: data.checkIns || [],
           source: 'apps_script',
           rootDriveFolderUrl: data.rootDriveFolderUrl || '',
+          emailQuota: typeof data.emailQuota === 'number' ? data.emailQuota : null,
         };
       }
     } catch {
@@ -301,8 +303,13 @@ export async function verifyAdminPasscode(adminKey: string): Promise<boolean> {
 export async function updateTeamAdmin(
   adminKey: string,
   teamCode: string,
-  patch: { status?: VerificationStatus; statusNote?: string; group?: 'A' | 'B' | 'C' | 'D' | '' }
-): Promise<boolean> {
+  patch: {
+    status?: VerificationStatus;
+    statusNote?: string;
+    group?: 'A' | 'B' | 'C' | 'D' | '';
+    notifyEmail?: boolean;
+  }
+): Promise<{ ok: boolean; emailSent?: boolean; emailError?: string }> {
   const cfg = getConfig();
   if (cfg.scriptUrl.trim()) {
     const res = await fetch(cfg.scriptUrl.trim(), {
@@ -311,13 +318,74 @@ export async function updateTeamAdmin(
       body: JSON.stringify({ action: 'updateTeamStatus', adminKey, teamCode, ...patch }),
     });
     const data = await res.json();
-    return Boolean(data && data.ok);
+    return {
+      ok: Boolean(data && data.ok),
+      emailSent: Boolean(data && data.emailSent),
+      emailError: data?.emailError || '',
+    };
   }
 
   const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
   const updated = teams.map((t) => (t.teamCode === teamCode ? { ...t, ...patch } : t));
   localStorage.setItem(LS_TEAMS_KEY, JSON.stringify(updated));
-  return true;
+  return { ok: true, emailSent: false };
+}
+
+export async function deleteTeamAdmin(
+  adminKey: string,
+  teamCode: string
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'deleteTeam', adminKey, teamCode }),
+    });
+    const data = await res.json();
+    return { ok: Boolean(data && data.ok), error: data?.error };
+  }
+  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
+  localStorage.setItem(
+    LS_TEAMS_KEY,
+    JSON.stringify(teams.filter((t) => t.teamCode !== teamCode))
+  );
+  return { ok: true };
+}
+
+export async function broadcastScheduleEmailAdmin(
+  adminKey: string,
+  subject: string,
+  message: string
+): Promise<{ ok: boolean; sentCount?: number; failedCount?: number; lastError?: string; error?: string }> {
+  const cfg = getConfig();
+  if (!cfg.scriptUrl.trim()) {
+    return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
+  }
+  try {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'broadcastScheduleEmail',
+        adminKey,
+        subject,
+        message,
+      }),
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      return {
+        ok: true,
+        sentCount: Number(data.sentCount || 0),
+        failedCount: Number(data.failedCount || 0),
+        lastError: data.lastError || '',
+      };
+    }
+    return { ok: false, error: data?.error || 'ไม่สามารถส่งอีเมลแจ้งเตือนได้' };
+  } catch (err) {
+    return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
+  }
 }
 
 export async function updateMissionRecordAdmin(
