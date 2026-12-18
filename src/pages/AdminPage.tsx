@@ -14,6 +14,7 @@ import {
   Search,
   Send,
   Settings,
+  Shield,
   Shuffle,
   Trash2,
   Trophy,
@@ -28,16 +29,21 @@ import {
   LeagueMatch,
   MissionRecordScore,
   RegisteredTeam,
+  StaffMember,
+  StaffSession,
   VerificationStatus,
 } from '../types';
 import {
   broadcastScheduleEmailAdmin,
+  clearStaffSession,
   deleteTeamAdmin,
   exportScoresToCsv,
   exportTeamsToCsv,
+  getStaffSession,
   openPrintableTeamSheet,
   saveArenaStateAdmin,
   saveConfig,
+  saveStaffSession,
   testBackendConnection,
   updateAppealStatusAdmin,
   updateMissionRecordAdmin,
@@ -48,6 +54,7 @@ import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
 import { QrCheckInScanner } from '../components/QrCheckInScanner';
+import { StaffBadgeDeck } from '../components/StaffBadgeDeck';
 
 interface AdminPageProps {
   teams: RegisteredTeam[];
@@ -56,6 +63,7 @@ interface AdminPageProps {
   knockoutSlots: KnockoutSlot[];
   appeals: AppealSubmission[];
   checkIns: CheckInRecord[];
+  staffMembers: StaffMember[];
   config: CompetitionConfig;
   dataSource: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
@@ -64,7 +72,7 @@ interface AdminPageProps {
   onRefreshAll: (adminKey?: string) => void;
 }
 
-type AdminTab = 'teams' | 'checkin' | 'drive' | 'scores' | 'appeals' | 'setup';
+type AdminTab = 'teams' | 'checkin' | 'staff' | 'drive' | 'scores' | 'appeals' | 'setup';
 
 export const AdminPage: React.FC<AdminPageProps> = ({
   teams,
@@ -73,6 +81,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   knockoutSlots,
   appeals,
   checkIns,
+  staffMembers,
   config,
   dataSource,
   rootDriveFolderUrl = '',
@@ -80,9 +89,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   onConfigChange,
   onRefreshAll,
 }) => {
-  const [adminKey, setAdminKey] = useState('');
-  const [unlocked, setUnlocked] = useState(false);
+  const savedSession = getStaffSession();
+  const [session, setSession] = useState<StaffSession | null>(savedSession);
+  const [staffCodeInput, setStaffCodeInput] = useState('');
+  const [adminKey, setAdminKey] = useState(savedSession?.adminKey || '');
+  const [unlocked, setUnlocked] = useState(Boolean(savedSession));
   const [authError, setAuthError] = useState('');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('teams');
   const [toastMsg, setToastMsg] = useState('');
 
@@ -211,15 +224,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    const ok = await verifyAdminPasscode(adminKey.trim());
-    if (!ok) {
-      setAuthError('รหัสไม่ถูกต้อง (รหัสเริ่มต้นสำหรับการตั้งค่าครั้งแรกคือ CENPU2570)');
+    setIsLoggingIn(true);
+    const res = await verifyAdminPasscode(adminKey.trim(), staffCodeInput.trim());
+    setIsLoggingIn(false);
+    if (!res.ok) {
+      setAuthError('รหัสสตาฟหรือรหัสผ่านไม่ถูกต้อง (รหัสกลาง: CENPU2570)');
       return;
     }
+    const newSession: StaffSession = {
+      adminKey: adminKey.trim(),
+      staffCode: res.staffCode || 'ADMIN',
+      fullName: res.fullName || 'ผู้ดูแลระบบหลัก',
+      roleTitle: res.roleTitle || 'Head Organizer',
+    };
+    saveStaffSession(newSession);
+    setSession(newSession);
     setUnlocked(true);
     setEditableMatches(leagueMatches);
     setEditableKnockout(knockoutSlots);
     onRefreshAll(adminKey.trim());
+  };
+
+  const handleLogout = () => {
+    clearStaffSession();
+    setSession(null);
+    setUnlocked(false);
+    setAdminKey('');
+    setStaffCodeInput('');
   };
 
   const handleSaveConfig = (e: React.FormEvent) => {
@@ -381,8 +412,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
           <form onSubmit={handleLogin}>
             <div className="field-group">
+              <label htmlFor="admin-staffCode" className="field-label">
+                รหัสสตาฟ (ไม่บังคับ — เว้นว่างได้หากใช้รหัสกลาง)
+              </label>
+              <input
+                id="admin-staffCode"
+                type="text"
+                className="text-input mono"
+                placeholder="เช่น STF-001 (หรือเว้นว่าง)"
+                value={staffCodeInput}
+                onChange={(e) => setStaffCodeInput(e.target.value)}
+              />
+            </div>
+
+            <div className="field-group">
               <label htmlFor="admin-passcode" className="field-label">
-                รหัสผู้ดูแลระบบ (Passcode)
+                รหัสผ่านสตาฟ (Passcode)
               </label>
               <input
                 id="admin-passcode"
@@ -394,7 +439,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 required
               />
               <span className="field-hint">
-                รหัสเริ่มต้น: <code className="mono">CENPU2570</code>
+                รหัสกลางเริ่มต้น: <code className="mono">CENPU2570</code>
               </span>
               {authError && (
                 <span className="field-error" role="alert">
@@ -402,8 +447,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </span>
               )}
             </div>
-            <button type="submit" className="btn btn-dark" style={{ width: '100%' }}>
-              ยืนยันตัวตนเข้าสู่ระบบ
+            <button type="submit" className="btn btn-dark" style={{ width: '100%' }} disabled={isLoggingIn}>
+              {isLoggingIn ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบสตาฟ'}
             </button>
           </form>
         </div>
@@ -417,7 +462,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         indexCode="05"
         eyebrow="STAFF & JUDGE CONSOLE"
         title="จัดการการแข่งขันและผลคะแนน"
-        subtitle="อนุมัติสถานะเอกสารทีม สุ่มแบ่งสายลีก บันทึกผลคะแนนข้างสนาม และตั้งค่าลิงก์ Google Sheets"
+        subtitle={
+          session
+            ? `เข้าสู่ระบบในฐานะ: ${session.fullName} (${session.roleTitle}) • ตรวจเอกสาร เช็คชื่อบาร์โค้ด ออกบัตรสตาฟ และกรอกคะแนนสด`
+            : 'อนุมัติสถานะเอกสารทีม เช็คชื่อบาร์โค้ด ออกบัตรสตาฟ และกรอกคะแนนสด'
+        }
         actions={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
             <button
@@ -433,12 +482,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => {
-                setUnlocked(false);
-                setAdminKey('');
-              }}
+              onClick={handleLogout}
             >
-              <LogOut size={15} aria-hidden="true" /> ออกจากโหมดสตาฟ
+              <LogOut size={15} aria-hidden="true" /> ออกจากระบบ
             </button>
           </div>
         }
@@ -491,6 +537,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           options={[
             { id: 'teams', label: `รายชื่อทีม (${teams.length})`, icon: <Users size={15} aria-hidden="true" /> },
             { id: 'checkin', label: `เช็คชื่อ (${checkIns.length})`, icon: <QrCode size={15} aria-hidden="true" /> },
+            { id: 'staff', label: `สตาฟ & บัตร (${staffMembers.length})`, icon: <Shield size={15} aria-hidden="true" /> },
             { id: 'drive', label: `คลัง Drive (${schoolGroups.length} รร.)`, icon: <FolderOpen size={15} aria-hidden="true" /> },
             { id: 'scores', label: 'กรอกคะแนนสด', icon: <Trophy size={15} aria-hidden="true" /> },
             { id: 'appeals', label: `อุทธรณ์ (${appeals.length})` },
@@ -679,6 +726,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             adminKey={adminKey}
             checkIns={checkIns}
             onCheckedIn={() => onRefreshAll(adminKey)}
+          />
+        )}
+      </div>
+
+      {/* TAB 1.8: STAFF ROSTER & CRIMSON ID BADGES */}
+      <div hidden={activeTab !== 'staff'}>
+        {activeTab === 'staff' && (
+          <StaffBadgeDeck
+            adminKey={adminKey}
+            staffMembers={staffMembers}
+            onRefresh={() => onRefreshAll(adminKey)}
+            onNotify={notify}
           />
         )}
       </div>

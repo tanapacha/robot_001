@@ -19,8 +19,9 @@ import {
   MissionRecordScore,
   PageId,
   RegisteredTeam,
+  StaffMember,
 } from './types';
-import { fetchCompetitionData, getConfig } from './services/competitionService';
+import { fetchCompetitionData, getConfig, getStaffSession } from './services/competitionService';
 import { SlidingSegmentedControl } from './components/SlidingSegmentedControl';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { HomePage } from './pages/HomePage';
@@ -48,6 +49,7 @@ export const App: React.FC = () => {
   const [knockoutSlots, setKnockoutSlots] = useState<KnockoutSlot[]>([]);
   const [appeals, setAppeals] = useState<AppealSubmission[]>([]);
   const [checkIns, setCheckIns] = useState<CheckInRecord[]>([]);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
   const [dataSource, setDataSource] = useState<'apps_script' | 'local'>('local');
   const [rootDriveFolderUrl, setRootDriveFolderUrl] = useState<string>('');
   const [emailQuota, setEmailQuota] = useState<number | null>(null);
@@ -81,15 +83,19 @@ export const App: React.FC = () => {
 
   useScrollReveal(`${activePage}-${teams.length}`);
 
-  const loadData = useCallback(async (adminKey = '') => {
+  const loadData = useCallback(async (adminKey = '', staffCode = '') => {
     setIsLoading(true);
-    const bundle = await fetchCompetitionData(adminKey);
+    const saved = !adminKey ? getStaffSession() : null;
+    const effectiveKey = adminKey || saved?.adminKey || '';
+    const effectiveCode = staffCode || (saved?.staffCode !== 'ADMIN' ? saved?.staffCode || '' : '');
+    const bundle = await fetchCompetitionData(effectiveKey, effectiveCode);
     setTeams(bundle.teams);
     setRecordScores(bundle.recordScores);
     setLeagueMatches(bundle.leagueMatches);
     setKnockoutSlots(bundle.knockoutSlots);
     setAppeals(bundle.appeals);
     setCheckIns(bundle.checkIns);
+    setStaffMembers(bundle.staffMembers);
     setDataSource(bundle.source);
     if (bundle.rootDriveFolderUrl) {
       setRootDriveFolderUrl(bundle.rootDriveFolderUrl);
@@ -292,6 +298,7 @@ export const App: React.FC = () => {
                 knockoutSlots={knockoutSlots}
                 appeals={appeals}
                 checkIns={checkIns}
+                staffMembers={staffMembers}
                 config={config}
                 dataSource={dataSource}
                 rootDriveFolderUrl={rootDriveFolderUrl}

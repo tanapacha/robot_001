@@ -88,6 +88,22 @@ export interface CheckInRecord {
   checkedInAt: string;
 }
 
+export interface StaffMember {
+  staffCode: string;
+  fullName: string;
+  roleTitle: string;
+  phone?: string;
+  hasPasscode?: boolean;
+  createdAt?: string;
+}
+
+export interface StaffSession {
+  adminKey: string;
+  staffCode: string;
+  fullName: string;
+  roleTitle: string;
+}
+
 export interface LeagueMatch {
   id: string;
   group: 'A' | 'B' | 'C' | 'D';

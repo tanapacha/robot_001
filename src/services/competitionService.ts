@@ -8,6 +8,8 @@ import {
   MissionRecordScore,
   RegisteredTeam,
   RegistrationPayload,
+  StaffMember,
+  StaffSession,
   TeamMemberInput,
   VerificationStatus,
 } from '../types';
@@ -18,6 +20,35 @@ const LS_SCORES_KEY = 'cenpu_robotics_scores_v1';
 const LS_LEAGUE_KEY = 'cenpu_robotics_league_v1';
 const LS_KNOCKOUT_KEY = 'cenpu_robotics_knockout_v1';
 const LS_APPEALS_KEY = 'cenpu_robotics_appeals_v1';
+const SS_STAFF_SESSION_KEY = 'edu_zero_error_staff_session_v1';
+
+export function getStaffSession(): StaffSession | null {
+  try {
+    const raw = sessionStorage.getItem(SS_STAFF_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StaffSession;
+    if (parsed && parsed.adminKey) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStaffSession(session: StaffSession): void {
+  try {
+    sessionStorage.setItem(SS_STAFF_SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearStaffSession(): void {
+  try {
+    sessionStorage.removeItem(SS_STAFF_SESSION_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 const CONSENT_TEXTS = [
   'ข้าพเจ้าและทีมงานขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง และยินยอมปฏิบัติตามกติกาการแข่งขัน รวมถึงคำตัดสินของคณะกรรมการถือเป็นที่สิ้นสุด',
@@ -137,18 +168,20 @@ export interface CompetitionBundle {
   knockoutSlots: KnockoutSlot[];
   appeals: AppealSubmission[];
   checkIns: CheckInRecord[];
+  staffMembers: StaffMember[];
   source: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
   emailQuota?: number | null;
 }
 
-export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBundle> {
+export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promise<CompetitionBundle> {
   const cfg = getConfig();
   if (cfg.scriptUrl.trim()) {
     try {
       const url = new URL(cfg.scriptUrl.trim());
       url.searchParams.set('action', adminKey ? 'adminData' : 'publicData');
       if (adminKey) url.searchParams.set('adminKey', adminKey);
+      if (staffCode) url.searchParams.set('staffCode', staffCode);
       const res = await fetch(url.toString(), { method: 'GET' });
       const data = await res.json();
       if (data && data.ok) {
@@ -159,6 +192,7 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
           knockoutSlots: data.knockoutSlots || [],
           appeals: data.appeals || [],
           checkIns: data.checkIns || [],
+          staffMembers: data.staffMembers || [],
           source: 'apps_script',
           rootDriveFolderUrl: data.rootDriveFolderUrl || '',
           emailQuota: typeof data.emailQuota === 'number' ? data.emailQuota : null,
@@ -176,6 +210,7 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
     knockoutSlots: readLocal<KnockoutSlot[]>(LS_KNOCKOUT_KEY, []),
     appeals: readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []),
     checkIns: [],
+    staffMembers: [],
     source: 'local',
   };
 }
@@ -282,22 +317,83 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
   };
 }
 
-export async function verifyAdminPasscode(adminKey: string): Promise<boolean> {
+export async function verifyAdminPasscode(
+  adminKey: string,
+  staffCode = ''
+): Promise<{ ok: boolean; staffCode?: string; fullName?: string; roleTitle?: string }> {
   const cfg = getConfig();
   if (cfg.scriptUrl.trim()) {
     try {
       const res = await fetch(cfg.scriptUrl.trim(), {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'verifyAdmin', adminKey }),
+        body: JSON.stringify({
+          action: 'verifyAdmin',
+          adminKey: adminKey.trim(),
+          staffCode: staffCode.trim(),
+        }),
       });
       const data = await res.json();
-      return Boolean(data && data.ok);
+      if (data && data.ok) {
+        return {
+          ok: true,
+          staffCode: data.staffCode || 'ADMIN',
+          fullName: data.fullName || 'ผู้ดูแลระบบหลัก',
+          roleTitle: data.roleTitle || 'Head Organizer',
+        };
+      }
+      return { ok: false };
     } catch {
       // Fallback to local passcode check
     }
   }
-  return adminKey === 'CENPU2570';
+  if (adminKey.trim() === 'CENPU2570') {
+    return { ok: true, staffCode: 'ADMIN', fullName: 'ผู้ดูแลระบบหลัก', roleTitle: 'Head Organizer' };
+  }
+  return { ok: false };
+}
+
+export async function addStaffMemberAdmin(
+  adminKey: string,
+  staff: { fullName: string; roleTitle: string; phone?: string; passcode?: string }
+): Promise<{ ok: boolean; staff?: StaffMember; error?: string }> {
+  const cfg = getConfig();
+  if (!cfg.scriptUrl.trim()) {
+    return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
+  }
+  try {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'addStaffMember', adminKey, staff }),
+    });
+    const data = await res.json();
+    if (data && data.ok) return { ok: true, staff: data.staff };
+    return { ok: false, error: data?.error || 'เพิ่มรายชื่อสตาฟไม่สำเร็จ' };
+  } catch (err) {
+    return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
+  }
+}
+
+export async function deleteStaffMemberAdmin(
+  adminKey: string,
+  staffCode: string
+): Promise<{ ok: boolean; error?: string }> {
+  const cfg = getConfig();
+  if (!cfg.scriptUrl.trim()) {
+    return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
+  }
+  try {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'deleteStaffMember', adminKey, staffCode }),
+    });
+    const data = await res.json();
+    return { ok: Boolean(data && data.ok), error: data?.error };
+  } catch (err) {
+    return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
+  }
 }
 
 export async function updateTeamAdmin(
