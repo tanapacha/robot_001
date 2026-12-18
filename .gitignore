@@ -15,6 +15,13 @@ deploy/
 .env.local
 .env.*.local
 
+# Non-frontend / extra files
+google-apps-script/
+test/
+competitor-badge-model.html
+โปรเตอร์.jpeg
+
+
 # Local-only prototypes, zips & old root build duplicates
 test/
 /assets/
