@@ -72,6 +72,7 @@ export function formatMemberForGoogleForm(m?: TeamMemberInput): string {
   return [
     m.fullName.trim(),
     m.grade.trim() || '-',
+    m.age?.trim() ? `อายุ ${m.age.trim()} ปี` : '-',
     m.emergencyPhone.trim() || '-',
     m.medicalNote.trim() || 'ไม่มี',
   ].join(' | ');
@@ -91,7 +92,7 @@ export async function submitDirectToGoogleForm(
   params.append('emailAddress', payload.email.trim());
   params.append('entry.1860922298', payload.teamName.trim());
   params.append('entry.2071514689', payload.school.trim());
-  params.append('entry.1890262152', 'รุ่นมัธยมศึกษาตอนปลาย');
+  params.append('entry.1890262152', payload.category || 'ระดับ ม.ปลาย / ปวช. / ปวส.');
   params.append('entry.1750320577', payload.district.trim());
   params.append('entry.344111643', payload.province.trim());
   params.append('entry.676585647', payload.primaryPhone.trim());
@@ -243,7 +244,7 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
     school: payload.school.trim(),
     district: payload.district.trim(),
     province: payload.province.trim(),
-    category: 'รุ่นมัธยมศึกษาตอนปลาย',
+    category: payload.category || 'ระดับ ม.ปลาย / ปวช. / ปวส.',
     robotName: payload.robotName.trim(),
     memberCount: validMembers.length,
     mentorName: payload.mentorName.trim(),
@@ -775,7 +776,7 @@ export function openPrintableTeamSheet(teams: RegisteredTeam[]): void {
   <html lang="th">
   <head>
     <meta charset="utf-8" />
-    <title>ใบเซ็นชื่อลงทะเบียนทีมเข้าแข่งขัน — CE-NPU Robotics 2570</title>
+    <title>ใบเซ็นชื่อลงทะเบียนทีมเข้าแข่งขัน — EDU ZERO ERROR ภารกิจไร้พลาด</title>
     <style>
       body { font-family: 'IBM Plex Sans Thai', -apple-system, sans-serif; padding: 24px; color: #111; }
       h1 { font-size: 18px; margin: 0 0 4px; }
@@ -789,7 +790,7 @@ export function openPrintableTeamSheet(teams: RegisteredTeam[]): void {
   <body>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
       <div>
-        <h1>ใบลงทะเบียนรายงานตัวผู้เข้าแข่งขัน — CE-NPU Robotics Open House 2570</h1>
+        <h1>ใบลงทะเบียนรายงานตัวผู้เข้าแข่งขัน — EDU ZERO ERROR ภารกิจไร้พลาด</h1>
         <p>สาขาวิชาคอมพิวเตอร์ศึกษา คณะครุศาสตร์ มหาวิทยาลัยนครพนม • วันที่ 13 มกราคม 2570 • จำนวน ${teams.length} ทีม</p>
       </div>
       <button onclick="window.print()" style="padding:8px 16px;background:#d71920;color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:700;">พิมพ์เอกสาร</button>

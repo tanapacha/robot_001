@@ -114,9 +114,9 @@ export const HomePage: React.FC<HomePageProps> = ({
             </div>
 
             <h1 id="hero-title" className="keynote-display-h1">
-              การแข่งขันหุ่นยนต์
+              EDU ZERO ERROR
               <br />
-              <span className="hero-crimson-text">แบบภารกิจ ม.ปลาย</span>
+              <span className="hero-crimson-text">ภารกิจไร้พลาด</span>
             </h1>
 
             <p className="keynote-lead">
@@ -420,7 +420,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   src={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
                   alt={
                     activePoster === 'competition'
-                      ? 'โปสเตอร์ประชาสัมพันธ์การแข่งขันหุ่นยนต์ EDU Open House 2027 คณะครุศาสตร์ ม.นครพนม'
+                      ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027 คณะครุศาสตร์ ม.นครพนม'
                       : 'โปสเตอร์เชิญเข้าร่วมสัมมนาวิชาการและการแข่งขันทักษะด้านหุ่นยนต์และระบบอัตโนมัติ'
                   }
                   className="poster-showcase-img"
@@ -441,7 +441,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         margin: '0 0 0.65rem',
                       }}
                     >
-                      ประกาศรับสมัครการแข่งขันหุ่นยนต์
+                      ประกาศรับสมัคร EDU ZERO ERROR ภารกิจไร้พลาด
                     </h2>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem', margin: '0 0 1.25rem' }}>
                       “เรียนรู้ สร้างสรรค์ นวัตกรรม สู่อนาคตที่ยั่งยืน” — งานเปิดบ้านวิชาการ คณะครุศาสตร์ มหาวิทยาลัยนครพนม
@@ -598,7 +598,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             src={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
             alt={
               activePoster === 'competition'
-                ? 'โปสเตอร์ประชาสัมพันธ์การแข่งขันหุ่นยนต์ EDU Open House 2027'
+                ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027'
                 : 'โปสเตอร์เชิญเข้าร่วมสัมมนาวิชาการด้านหุ่นยนต์และระบบอัตโนมัติ'
             }
             style={{ maxWidth: '100%', maxHeight: '76vh', borderRadius: 16, objectFit: 'contain' }}

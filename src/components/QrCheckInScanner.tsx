@@ -1,11 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import jsQR from 'jsqr';
 import {
-  Camera,
-  CameraOff,
+  Barcode,
   CheckCircle2,
   Download,
-  QrCode,
   Search,
   ShieldCheck,
   User,
@@ -21,18 +18,20 @@ interface QrCheckInScannerProps {
 
 function playBeep(success: boolean) {
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.value = success ? 880 : 320;
-    gain.gain.value = 0.08;
+    osc.frequency.value = success ? 960 : 320;
+    gain.gain.value = 0.09;
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start();
-    osc.stop(ctx.currentTime + (success ? 0.14 : 0.22));
+    osc.stop(ctx.currentTime + (success ? 0.13 : 0.24));
   } catch {
     // ignore audio errors
   }
@@ -43,9 +42,8 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
   checkIns,
   onCheckedIn,
 }) => {
-  const [cameraOn, setCameraOn] = useState(false);
-  const [cameraError, setCameraError] = useState('');
-  const [manualCode, setManualCode] = useState('');
+  const [barcodeInput, setBarcodeInput] = useState('');
+  const [autoFocus, setAutoFocus] = useState(true);
   const [isChecking, setIsChecking] = useState(false);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'student' | 'mentor'>('all');
@@ -55,11 +53,19 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
     record?: CheckInRecord;
   } | null>(null);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const lastScannedRef = useRef<{ code: string; time: number }>({ code: '', time: 0 });
+  const inputRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+
+  const focusBarcodeInput = useCallback(() => {
+    setTimeout(() => {
+      inputRef.current?.focus();
+    }, 30);
+  }, []);
+
+  // Auto-focus barcode input immediately when opening Check-In tab
+  useEffect(() => {
+    if (autoFocus) focusBarcodeInput();
+  }, [autoFocus, focusBarcodeInput]);
 
   const submitBadgeCode = useCallback(
     async (rawCode: string) => {
@@ -76,8 +82,9 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
         playBeep(false);
         setLastResult({
           status: 'error',
-          message: res.error || `ไม่พบรหัสบัตร ${code}`,
+          message: res.error || `ไม่พบรหัสบาร์โค้ด ${code}`,
         });
+        if (autoFocus) focusBarcodeInput();
         return;
       }
 
@@ -102,84 +109,16 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
         });
         onCheckedIn();
       }
+      if (autoFocus) focusBarcodeInput();
     },
-    [adminKey, onCheckedIn]
+    [adminKey, autoFocus, focusBarcodeInput, onCheckedIn]
   );
 
-  const stopCamera = useCallback(() => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    setCameraOn(false);
-  }, []);
-
-  const startCamera = async () => {
-    setCameraError('');
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      setCameraOn(true);
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          videoRef.current.play().catch(() => {});
-        }
-      }, 60);
-    } catch (err) {
-      setCameraError(
-        `ไม่สามารถเปิดกล้องได้ (${String(err)}) — สามารถใช้ช่องกรอกรหัสบัตรหรือเครื่องยิงบาร์โค้ดด้านขวาแทนได้`
-      );
-      setCameraOn(false);
-    }
-  };
-
-  useEffect(() => {
-    return () => stopCamera();
-  }, [stopCamera]);
-
-  // Continuous QR frame scanning loop (~8 fps)
-  useEffect(() => {
-    if (!cameraOn) return;
-    const timer = window.setInterval(() => {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      if (!video || !canvas || video.readyState < 2 || busyRef.current) return;
-      const w = video.videoWidth;
-      const h = video.videoHeight;
-      if (!w || !h) return;
-
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(video, 0, 0, w, h);
-      const imageData = ctx.getImageData(0, 0, w, h);
-      const decoded = jsQR(imageData.data, w, h, { inversionAttempts: 'dontInvert' });
-      if (decoded && decoded.data) {
-        const code = decoded.data.trim().toUpperCase();
-        const now = Date.now();
-        if (
-          code !== lastScannedRef.current.code ||
-          now - lastScannedRef.current.time > 3000
-        ) {
-          lastScannedRef.current = { code, time: now };
-          submitBadgeCode(code);
-        }
-      }
-    }, 130);
-
-    return () => window.clearInterval(timer);
-  }, [cameraOn, submitBadgeCode]);
-
-  const handleManualSubmit = async (e: React.FormEvent) => {
+  const handleBarcodeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!manualCode.trim()) return;
-    const code = manualCode.trim();
-    setManualCode('');
+    if (!barcodeInput.trim()) return;
+    const code = barcodeInput.trim();
+    setBarcodeInput('');
     await submitBadgeCode(code);
   };
 
@@ -210,183 +149,164 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-      {/* Scanner + Manual Check-in Grid */}
+      {/* Primary Barcode Gun Check-in Console */}
       <div className="bento-grid">
-        {/* Camera Scanner */}
-        <div className="bento-card col-span-6" style={{ padding: '1.35rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '0.9rem' }}>
+        <div className="bento-card col-span-7" style={{ padding: '1.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBlockEnd: '1rem' }}>
             <div>
-              <h2 style={{ fontSize: '1.15rem', margin: '0 0 0.2rem' }}>
-                สแกน QR Code จากบัตรประจำตัว
+              <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
+                BARCODE CHECK-IN STATION
+              </span>
+              <h2 style={{ fontSize: '1.25rem', margin: '0 0 0.25rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Barcode size={22} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+                ยิงบาร์โค้ดเช็คชื่อรายงานตัว
               </h2>
-              <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
-                ส่องกล้องไปที่ QR บนบัตรนักเรียน (สีขาว) หรือบัตรอาจารย์ (สีดำ)
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+                เสียบเครื่องยิงบาร์โค้ด USB / ไร้สาย แล้วยิงที่บัตรนักเรียน (สีขาว) หรือบัตรอาจารย์ (สีดำ) ได้ทันที
               </p>
             </div>
+            <label className="chip" style={{ cursor: 'pointer', userSelect: 'none' }}>
+              <input
+                type="checkbox"
+                checked={autoFocus}
+                onChange={(e) => setAutoFocus(e.target.checked)}
+                style={{ marginInlineEnd: 6 }}
+              />
+              ล็อกโฟกัสช่องยิงอัตโนมัติ
+            </label>
+          </div>
+
+          <form onSubmit={handleBarcodeSubmit} style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <input
+              ref={inputRef}
+              type="text"
+              className="text-input mono"
+              style={{
+                flex: '1 1 16rem',
+                fontSize: '1.08rem',
+                fontWeight: 700,
+                letterSpacing: '0.04em',
+                minBlockSize: '3.1rem',
+              }}
+              placeholder="พร้อมรับสัญญาณเครื่องยิงบาร์โค้ด... (เช่น CE70-001-S1)"
+              value={barcodeInput}
+              onChange={(e) => setBarcodeInput(e.target.value)}
+              onBlur={() => {
+                if (autoFocus && !query) {
+                  // keep convenient click-to-focus without stealing focus from search
+                }
+              }}
+              disabled={isChecking}
+              autoComplete="off"
+              spellCheck={false}
+            />
             <button
-              type="button"
-              className={`btn btn-sm ${cameraOn ? 'btn-secondary' : 'btn-primary'}`}
-              onClick={cameraOn ? stopCamera : startCamera}
+              type="submit"
+              className="btn btn-primary"
+              style={{ minBlockSize: '3.1rem', paddingInline: '1.4rem' }}
+              disabled={isChecking || !barcodeInput.trim()}
             >
-              {cameraOn ? (
-                <>
-                  <CameraOff size={15} aria-hidden="true" /> ปิดกล้อง
-                </>
-              ) : (
-                <>
-                  <Camera size={15} aria-hidden="true" /> เปิดกล้องสแกน
-                </>
-              )}
+              {isChecking ? 'กำลังบันทึก...' : 'เช็คชื่อ'}
             </button>
-          </div>
+          </form>
 
-          <div
-            style={{
-              position: 'relative',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              background: '#0f1116',
-              minHeight: '14rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            {cameraOn ? (
-              <>
-                <video
-                  ref={videoRef}
-                  playsInline
-                  muted
-                  style={{ width: '100%', maxHeight: '19rem', objectFit: 'cover', display: 'block' }}
-                />
-                <div
-                  aria-hidden="true"
-                  style={{
-                    position: 'absolute',
-                    width: 170,
-                    height: 170,
-                    border: '3px solid rgba(255,255,255,0.85)',
-                    borderRadius: '18px',
-                    boxShadow: '0 0 0 9999px rgba(0,0,0,0.32)',
-                    pointerEvents: 'none',
-                  }}
-                />
-              </>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'rgba(255,255,255,0.72)', fontSize: '0.86rem' }}>
-                <QrCode size={36} style={{ marginBottom: 8, opacity: 0.75 }} aria-hidden="true" />
-                <div>กดปุ่ม "เปิดกล้องสแกน" เพื่อเริ่มสแกนบัตรหน้างาน</div>
+          {lastResult && (
+            <div
+              role="status"
+              style={{
+                marginTop: '1.1rem',
+                padding: '1.15rem 1.25rem',
+                borderRadius: '18px',
+                background:
+                  lastResult.status === 'error'
+                    ? 'var(--status-danger-bg)'
+                    : lastResult.record?.role === 'mentor'
+                    ? '#111318'
+                    : '#ffffff',
+                color:
+                  lastResult.status === 'error'
+                    ? 'var(--status-danger)'
+                    : lastResult.record?.role === 'mentor'
+                    ? '#ffffff'
+                    : '#111318',
+                border:
+                  lastResult.status === 'ok'
+                    ? '2px solid var(--status-ok)'
+                    : lastResult.status === 'duplicate'
+                    ? '2px solid var(--status-warn)'
+                    : '1px solid var(--status-danger)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: lastResult.record ? 8 : 0 }}>
+                <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.96rem' }}>
+                  <CheckCircle2 size={18} aria-hidden="true" />
+                  {lastResult.message}
+                </strong>
+                {lastResult.record && (
+                  <span
+                    style={{
+                      padding: '0.24rem 0.7rem',
+                      borderRadius: '999px',
+                      fontSize: '0.74rem',
+                      fontWeight: 700,
+                      background: lastResult.record.role === 'mentor' ? '#f5c76b' : '#111318',
+                      color: lastResult.record.role === 'mentor' ? '#111318' : '#ffffff',
+                    }}
+                  >
+                    {lastResult.record.role === 'mentor' ? 'บัตรสีดำ • อาจารย์' : 'บัตรสีขาว • นักเรียน/นักศึกษา'}
+                  </span>
+                )}
               </div>
-            )}
-            <canvas ref={canvasRef} hidden />
-          </div>
-
-          {cameraError && (
-            <div style={{ marginTop: 10, padding: '0.6rem 0.85rem', borderRadius: 12, background: 'var(--status-danger-bg)', color: 'var(--status-danger)', fontSize: '0.82rem' }}>
-              {cameraError}
+              {lastResult.record && (
+                <div style={{ fontSize: '0.88rem', opacity: 0.92 }}>
+                  <div style={{ fontWeight: 700, fontSize: '1.15rem' }}>{lastResult.record.personName}</div>
+                  <div>
+                    {lastResult.record.teamName} (<span className="mono">{lastResult.record.badgeCode}</span>) • {lastResult.record.school}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
 
-        {/* Manual / USB Scanner + Result */}
-        <div className="bento-card col-span-6" style={{ padding: '1.35rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '1rem' }}>
+        {/* Summary Counters */}
+        <div className="bento-card col-span-5" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '0.85rem' }}>
           <div>
-            <h2 style={{ fontSize: '1.15rem', margin: '0 0 0.2rem' }}>
-              กรอกรหัสบัตร / เครื่องยิง QR (USB)
-            </h2>
-            <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '0 0 0.9rem' }}>
-              รองรับรหัสนักเรียน <code className="mono">CE70-001-S1</code> และอาจารย์ <code className="mono">CE70-001-T1</code>
-            </p>
-
-            <form onSubmit={handleManualSubmit} style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                className="text-input mono"
-                placeholder="สแกนหรือพิมพ์ เช่น CE70-001-S1"
-                value={manualCode}
-                onChange={(e) => setManualCode(e.target.value)}
-                disabled={isChecking}
-              />
-              <button type="submit" className="btn btn-dark" disabled={isChecking || !manualCode.trim()}>
-                {isChecking ? 'กำลังบันทึก...' : 'เช็คชื่อ'}
-              </button>
-            </form>
-
-            {lastResult && (
-              <div
-                role="status"
-                style={{
-                  marginTop: '1rem',
-                  padding: '1rem 1.1rem',
-                  borderRadius: '16px',
-                  background:
-                    lastResult.status === 'error'
-                      ? 'var(--status-danger-bg)'
-                      : lastResult.record?.role === 'mentor'
-                      ? '#111318'
-                      : '#ffffff',
-                  color:
-                    lastResult.status === 'error'
-                      ? 'var(--status-danger)'
-                      : lastResult.record?.role === 'mentor'
-                      ? '#ffffff'
-                      : '#111318',
-                  border:
-                    lastResult.status === 'ok'
-                      ? '2px solid var(--status-ok)'
-                      : lastResult.status === 'duplicate'
-                      ? '2px solid var(--status-warn)'
-                      : '1px solid var(--status-danger)',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: lastResult.record ? 6 : 0 }}>
-                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.92rem' }}>
-                    <CheckCircle2 size={16} aria-hidden="true" />
-                    {lastResult.message}
-                  </strong>
-                  {lastResult.record && (
-                    <span
-                      style={{
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: '999px',
-                        fontSize: '0.72rem',
-                        fontWeight: 700,
-                        background: lastResult.record.role === 'mentor' ? '#f5c76b' : '#111318',
-                        color: lastResult.record.role === 'mentor' ? '#111318' : '#ffffff',
-                      }}
-                    >
-                      {lastResult.record.role === 'mentor' ? 'บัตรสีดำ • อาจารย์' : 'บัตรสีขาว • นักเรียน'}
-                    </span>
-                  )}
-                </div>
-                {lastResult.record && (
-                  <div style={{ fontSize: '0.86rem', opacity: 0.9 }}>
-                    <div style={{ fontWeight: 700, fontSize: '1.05rem' }}>{lastResult.record.personName}</div>
-                    <div>
-                      {lastResult.record.teamName} ({lastResult.record.badgeCode}) • {lastResult.record.school}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+            <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
+              LIVE ATTENDANCE
+            </span>
+            <h3 style={{ fontSize: '1.1rem', margin: 0 }}>สรุปยอดผู้รายงานตัวหน้างาน</h3>
           </div>
 
-          {/* Mini summary counts */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.6rem' }}>
-            <div style={{ padding: '0.75rem', borderRadius: 14, background: 'var(--lg-glass-recessed)', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>เช็คชื่อแล้วทั้งหมด</div>
-              <div className="mono" style={{ fontSize: '1.35rem', fontWeight: 700 }}>{checkIns.length}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.65rem' }}>
+            <div style={{ padding: '0.85rem 1rem', borderRadius: 14, background: 'var(--lg-glass-recessed)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: 600 }}>เช็คชื่อแล้วทั้งหมด</span>
+              <span className="mono" style={{ fontSize: '1.45rem', fontWeight: 700 }}>{checkIns.length} คน</span>
             </div>
-            <div style={{ padding: '0.75rem', borderRadius: 14, background: '#ffffff', color: '#111318', border: '1px solid rgba(17,19,24,0.12)', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.74rem', color: '#64748b' }}>นักเรียน (ขาว)</div>
-              <div className="mono" style={{ fontSize: '1.35rem', fontWeight: 700 }}>{studentCheckIns}</div>
+
+            <div style={{ padding: '0.85rem 1rem', borderRadius: 14, background: '#ffffff', color: '#111318', border: '1px solid rgba(17,19,24,0.14)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.85rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <User size={15} aria-hidden="true" /> นักเรียน / นักศึกษา (บัตรขาว)
+              </span>
+              <span className="mono" style={{ fontSize: '1.4rem', fontWeight: 700 }}>{studentCheckIns}</span>
             </div>
-            <div style={{ padding: '0.75rem', borderRadius: 14, background: '#111318', color: '#ffffff', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.74rem', color: 'rgba(255,255,255,0.7)' }}>อาจารย์ (ดำ)</div>
-              <div className="mono" style={{ fontSize: '1.35rem', fontWeight: 700, color: '#f5c76b' }}>{mentorCheckIns}</div>
+
+            <div style={{ padding: '0.85rem 1rem', borderRadius: 14, background: '#111318', color: '#ffffff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.85rem', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <ShieldCheck size={15} style={{ color: '#f5c76b' }} aria-hidden="true" /> อาจารย์ผู้ควบคุม (บัตรดำ)
+              </span>
+              <span className="mono" style={{ fontSize: '1.4rem', fontWeight: 700, color: '#f5c76b' }}>{mentorCheckIns}</span>
             </div>
           </div>
+
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            style={{ width: '100%' }}
+            onClick={focusBarcodeInput}
+          >
+            <Barcode size={15} aria-hidden="true" /> คลิกเพื่อโฟกัสช่องยิงบาร์โค้ด
+          </button>
         </div>
       </div>
 
@@ -400,7 +320,7 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
                 type="search"
                 className="text-input"
                 style={{ minBlockSize: '2.25rem', paddingBlock: '0.3rem', paddingInlineStart: '2.2rem', fontSize: '0.84rem', borderRadius: '999px' }}
-                placeholder="ค้นหาชื่อ, รหัสบัตร, ทีม, โรงเรียน..."
+                placeholder="ค้นหาชื่อ, รหัสบาร์โค้ด, ทีม, โรงเรียน..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -413,7 +333,7 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
               onChange={(e) => setRoleFilter(e.target.value as 'all' | 'student' | 'mentor')}
             >
               <option value="all">ทุกประเภท ({checkIns.length})</option>
-              <option value="student">นักเรียน • บัตรขาว ({studentCheckIns})</option>
+              <option value="student">นักเรียน/นักศึกษา • บัตรขาว ({studentCheckIns})</option>
               <option value="mentor">อาจารย์ • บัตรดำ ({mentorCheckIns})</option>
             </select>
           </div>
@@ -437,10 +357,10 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
             <table className="standings-table">
               <thead>
                 <tr>
-                  <th>รหัสบัตร</th>
+                  <th>รหัสบาร์โค้ด</th>
                   <th>ประเภทบัตร</th>
                   <th>ชื่อ-นามสกุล</th>
-                  <th>ทีม / โรงเรียน</th>
+                  <th>ทีม / สถานศึกษา</th>
                   <th>เวลาเช็คชื่อ</th>
                 </tr>
               </thead>
@@ -465,7 +385,7 @@ export const QrCheckInScanner: React.FC<QrCheckInScannerProps> = ({
                           style={{ background: '#ffffff', color: '#111318', border: '1px solid rgba(17,19,24,0.16)' }}
                         >
                           <User size={13} aria-hidden="true" />
-                          นักเรียน (ขาว)
+                          นักเรียน/นักศึกษา (ขาว)
                         </span>
                       )}
                     </td>

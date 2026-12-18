@@ -38,6 +38,7 @@ const DRAFT_STORAGE_KEY = 'cenpu_robotics_form_draft_v1';
 
 const EMPTY_MEMBER: TeamMemberInput = {
   fullName: '',
+  age: '',
   grade: 'ม.5',
   emergencyPhone: '',
   medicalNote: 'ไม่มี',
@@ -47,7 +48,7 @@ const INITIAL_FORM: RegistrationPayload = {
   email: '',
   teamName: '',
   school: '',
-  category: 'รุ่นมัธยมศึกษาตอนปลาย',
+  category: 'ระดับมัธยมศึกษาตอนปลาย (ม.ปลาย)',
   district: '',
   province: 'นครพนม',
   primaryPhone: '',
@@ -64,10 +65,10 @@ const INITIAL_FORM: RegistrationPayload = {
 };
 
 const FILE_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
-  id_card: 'บัตรนักเรียน/ประชาชน',
-  school_letter: 'หนังสือรับรอง',
-  robot_photo: 'รูปหุ่นยนต์',
-  other: 'เอกสารเพิ่มเติม',
+  id_card: 'บัตรนักเรียน/นักศึกษา',
+  school_letter: 'ใบรับรองสถานภาพ/ปพ.7',
+  robot_photo: 'เอกสารยืนยัน',
+  other: 'เอกสารยืนยัน',
 };
 
 export const RegisterPage: React.FC<RegisterPageProps> = ({
@@ -147,8 +148,10 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
     if (targetStep === 1) {
       if (!form.members[0]?.fullName.trim()) nextErrors.member0 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 1';
+      if (!form.members[0]?.age?.trim()) nextErrors.member0Age = 'กรุณาระบุอายุ สมาชิกคนที่ 1';
       if (!form.members[0]?.emergencyPhone.trim()) nextErrors.member0Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 1';
       if (!form.members[1]?.fullName.trim()) nextErrors.member1 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 2';
+      if (!form.members[1]?.age?.trim()) nextErrors.member1Age = 'กรุณาระบุอายุ สมาชิกคนที่ 2';
       if (!form.members[1]?.emergencyPhone.trim()) nextErrors.member1Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 2';
       if (!form.mentorName.trim()) nextErrors.mentorName = 'กรุณาระบุชื่อ-นามสกุล อาจารย์ผู้ควบคุมทีม';
       if (!form.mentorPhone.trim()) nextErrors.mentorPhone = 'กรุณาระบุเบอร์โทรศัพท์ผู้ควบคุมทีม';
@@ -194,6 +197,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       return { ...prev, members: next };
     });
     clearFieldError(`member${idx}`);
+    clearFieldError(`member${idx}Age`);
     clearFieldError(`member${idx}Phone`);
   };
 
@@ -306,10 +310,10 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
             บันทึกข้อมูลใบสมัครเรียบร้อยแล้ว
           </span>
           <h1 style={{ fontSize: '1.75rem', margin: '0.35rem 0 0.35rem' }}>
-            ออกบัตรประจำตัว QR Code สำเร็จ
+            ออกบัตรประจำตัวบาร์โค้ดสำเร็จ
           </h1>
           <p style={{ fontSize: '0.92rem', color: 'var(--text-muted)', margin: 0 }}>
-            รหัสทีม <strong className="mono" style={{ color: 'var(--brand-red)' }}>{receipt.teamCode}</strong> • แยกบัตรนักเรียน (สีขาว) และอาจารย์ผู้ควบคุมทีม (สีดำ) พร้อมสแกนเช็คชื่อหน้างานได้ทันที
+            รหัสทีม <strong className="mono" style={{ color: 'var(--brand-red)' }}>{receipt.teamCode}</strong> • แยกบัตรนักเรียน/นักศึกษา (สีขาว) และอาจารย์ผู้ควบคุมทีม (สีดำ) พร้อมยิงบาร์โค้ดเช็คชื่อหน้างานได้ทันที
           </p>
         </div>
 
@@ -475,15 +479,19 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               </div>
 
               <div className="field-group">
-                <label htmlFor="reg-category" className="field-label">รุ่นการแข่งขัน</label>
-                <input
+                <label htmlFor="reg-category" className="field-label">
+                  ระดับการศึกษาที่สมัคร<span className="req-star">*</span>
+                </label>
+                <select
                   id="reg-category"
-                  type="text"
-                  className="text-input"
-                  value="รุ่นมัธยมศึกษาตอนปลาย"
-                  readOnly
-                  style={{ opacity: 0.78 }}
-                />
+                  className="select-input"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                >
+                  <option value="ระดับมัธยมศึกษาตอนปลาย (ม.ปลาย)">ระดับมัธยมศึกษาตอนปลาย (ม.4–ม.6)</option>
+                  <option value="ระดับ ปวช.">ระดับประกาศนียบัตรวิชาชีพ (ปวช.)</option>
+                  <option value="ระดับ ปวส.">ระดับประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)</option>
+                </select>
               </div>
             </div>
 
@@ -697,7 +705,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
                       </div>
 
                       <div className="field-group" style={{ marginBlockEnd: '0.75rem' }}>
-                        <label htmlFor={`m-grade-${idx}`} className="field-label">ระดับชั้น</label>
+                        <label htmlFor={`m-grade-${idx}`} className="field-label">ชั้นการศึกษา</label>
                         <select
                           id={`m-grade-${idx}`}
                           className="select-input"
@@ -705,15 +713,50 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
                           value={m.grade}
                           onChange={(e) => updateMember(idx, 'grade', e.target.value)}
                         >
-                          <option value="ม.4">มัธยมศึกษาปีที่ 4 (ม.4)</option>
-                          <option value="ม.5">มัธยมศึกษาปีที่ 5 (ม.5)</option>
-                          <option value="ม.6">มัธยมศึกษาปีที่ 6 (ม.6)</option>
-                          <option value="ปวช.">เทียบเท่า ม.ปลาย (ปวช.)</option>
+                          <optgroup label="มัธยมศึกษาตอนปลาย">
+                            <option value="ม.4">มัธยมศึกษาปีที่ 4 (ม.4)</option>
+                            <option value="ม.5">มัธยมศึกษาปีที่ 5 (ม.5)</option>
+                            <option value="ม.6">มัธยมศึกษาปีที่ 6 (ม.6)</option>
+                          </optgroup>
+                          <optgroup label="ประกาศนียบัตรวิชาชีพ (ปวช.)">
+                            <option value="ปวช.1">ปวช. ปีที่ 1 (ปวช.1)</option>
+                            <option value="ปวช.2">ปวช. ปีที่ 2 (ปวช.2)</option>
+                            <option value="ปวช.3">ปวช. ปีที่ 3 (ปวช.3)</option>
+                          </optgroup>
+                          <optgroup label="ประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)">
+                            <option value="ปวส.1">ปวส. ปีที่ 1 (ปวส.1)</option>
+                            <option value="ปวส.2">ปวส. ปีที่ 2 (ปวส.2)</option>
+                          </optgroup>
                         </select>
                       </div>
                     </div>
 
-                    <div className="form-grid-2">
+                    <div className="form-grid-2" style={{ marginBlockEnd: '0.75rem' }}>
+                      <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                        <label htmlFor={`m-age-${idx}`} className="field-label">
+                          อายุ (ปี){isReq && <span className="req-star">*</span>}
+                        </label>
+                        <input
+                          id={`m-age-${idx}`}
+                          type="number"
+                          min={12}
+                          max={30}
+                          inputMode="numeric"
+                          className="text-input mono"
+                          style={{ background: '#ffffff' }}
+                          placeholder="เช่น 17"
+                          value={m.age || ''}
+                          aria-invalid={Boolean(errors[`member${idx}Age`])}
+                          onChange={(e) => updateMember(idx, 'age', e.target.value)}
+                        />
+                        {errors[`member${idx}Age`] && (
+                          <span className="field-error" role="alert">
+                            <AlertCircle size={14} aria-hidden="true" />
+                            {errors[`member${idx}Age`]}
+                          </span>
+                        )}
+                      </div>
+
                       <div className="field-group" style={{ marginBlockEnd: 0 }}>
                         <label htmlFor={`m-phone-${idx}`} className="field-label">
                           เบอร์ติดต่อฉุกเฉิน{isReq && <span className="req-star">*</span>}
@@ -735,19 +778,19 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
                           </span>
                         )}
                       </div>
+                    </div>
 
-                      <div className="field-group" style={{ marginBlockEnd: 0 }}>
-                        <label htmlFor={`m-med-${idx}`} className="field-label">แพ้ยา / โรคประจำตัว</label>
-                        <input
-                          id={`m-med-${idx}`}
-                          type="text"
-                          className="text-input"
-                          style={{ background: '#ffffff' }}
-                          placeholder='ระบุ หรือ "ไม่มี"'
-                          value={m.medicalNote}
-                          onChange={(e) => updateMember(idx, 'medicalNote', e.target.value)}
-                        />
-                      </div>
+                    <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                      <label htmlFor={`m-med-${idx}`} className="field-label">แพ้ยา / โรคประจำตัว</label>
+                      <input
+                        id={`m-med-${idx}`}
+                        type="text"
+                        className="text-input"
+                        style={{ background: '#ffffff' }}
+                        placeholder='ระบุ หรือ "ไม่มี"'
+                        value={m.medicalNote}
+                        onChange={(e) => updateMember(idx, 'medicalNote', e.target.value)}
+                      />
                     </div>
 
                     {m.fullName.trim() && (
@@ -901,27 +944,19 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               <div className="upload-zone">
                 <UploadCloud size={28} style={{ color: 'var(--brand-red)', marginBottom: 6 }} aria-hidden="true" />
                 <div style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
-                  อัปโหลดเอกสารเข้าโฟลเดอร์ทีมใน Google Drive สาขา (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
+                  แนบเอกสารยืนยันสถานภาพนักเรียน / นักศึกษา (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
                 </div>
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBlockEnd: '1rem' }}>
-                  ระบบจะสร้างโฟลเดอร์ <code className="mono">รหัสทีม_{form.teamName.trim() || 'ชื่อทีม'}</code> และจัดเก็บไฟล์ให้โดยอัตโนมัติ (ตั้งสิทธิ์ดูอย่างเดียวเพื่อความปลอดภัย)
+                  เลือกแนบอย่างใดอย่างหนึ่ง: <strong>บัตรนักเรียน / บัตรนักศึกษา</strong> หรือ <strong>ใบรับรองความเป็นนักเรียน-นักศึกษา / ใบ ปพ.7</strong> (เก็บเข้าโฟลเดอร์ <code className="mono">รหัสทีม_{form.teamName.trim() || 'ชื่อทีม'}</code> อัตโนมัติ)
                 </p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
                   <label className="btn btn-secondary btn-sm">
-                    + บัตรนักเรียน/ประชาชน
+                    + บัตรนักเรียน / บัตรนักศึกษา
                     <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'id_card')} />
                   </label>
                   <label className="btn btn-secondary btn-sm">
-                    + หนังสือรับรอง
+                    + ใบรับรองสถานภาพ / ปพ.7
                     <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'school_letter')} />
-                  </label>
-                  <label className="btn btn-secondary btn-sm">
-                    + ภาพถ่ายหุ่นยนต์
-                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'robot_photo')} />
-                  </label>
-                  <label className="btn btn-secondary btn-sm">
-                    + เอกสารอื่นๆ
-                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'other')} />
                   </label>
                 </div>
               </div>

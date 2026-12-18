@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import QRCode from 'qrcode';
+import JsBarcode from 'jsbarcode';
 import { Download, Printer, ShieldCheck, User } from 'lucide-react';
 import { PersonBadge, TeamMemberInput } from '../types';
 
@@ -17,11 +17,13 @@ function buildBadges(props: PersonBadgeDeckProps): PersonBadge[] {
   const list: PersonBadge[] = [];
   const validMembers = (props.members || []).filter((m) => m && m.fullName && m.fullName.trim() !== '');
   validMembers.forEach((m, idx) => {
+    const gradePart = m.grade ? `ชั้น ${m.grade}` : 'นักเรียน/นักศึกษา';
+    const agePart = m.age ? ` • อายุ ${m.age} ปี` : '';
     list.push({
       badgeCode: `${props.teamCode}-S${idx + 1}`,
       role: 'student',
       personName: m.fullName.trim(),
-      subtitle: m.grade ? `นักเรียนระดับชั้น ${m.grade}` : 'นักเรียนผู้เข้าแข่งขัน',
+      subtitle: `${gradePart}${agePart}`,
       teamCode: props.teamCode,
       teamName: props.teamName,
       school: props.school,
@@ -46,6 +48,24 @@ function buildBadges(props: PersonBadgeDeckProps): PersonBadge[] {
   return list;
 }
 
+function generateBarcodeDataUrl(code: string): string {
+  const canvas = document.createElement('canvas');
+  JsBarcode(canvas, code, {
+    format: 'CODE128',
+    lineColor: '#000000',
+    background: '#ffffff',
+    width: 2.6,
+    height: 82,
+    margin: 14,
+    displayValue: true,
+    font: 'monospace',
+    fontSize: 18,
+    fontOptions: 'bold',
+    textMargin: 6,
+  });
+  return canvas.toDataURL('image/png');
+}
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -56,7 +76,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-async function downloadBadgePng(badge: PersonBadge, qrDataUrl: string) {
+async function downloadBadgePng(badge: PersonBadge, barcodeDataUrl: string) {
   const canvas = document.createElement('canvas');
   canvas.width = 900;
   canvas.height = 1320;
@@ -91,28 +111,28 @@ async function downloadBadgePng(badge: PersonBadge, qrDataUrl: string) {
 
   // Header brand
   ctx.fillStyle = isMentor ? '#f5c76b' : '#d71920';
-  ctx.font = '700 24px "JetBrains Mono", monospace';
+  ctx.font = '700 28px "JetBrains Mono", monospace';
   ctx.textAlign = 'center';
-  ctx.fillText('CE • NPU ROBOTICS OPEN HOUSE 2570', 450, 130);
+  ctx.fillText('EDU ZERO ERROR • ภารกิจไร้พลาด', 450, 132);
 
   ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.68)' : '#64748b';
   ctx.font = '500 22px -apple-system, sans-serif';
-  ctx.fillText('สาขาวิชาคอมพิวเตอร์ศึกษา คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 168);
+  ctx.fillText('สาขาวิชาคอมพิวเตอร์ศึกษา คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 172);
 
   // Role Pill
-  const pillW = 460;
+  const pillW = 480;
   const pillH = 62;
   const pillX = (900 - pillW) / 2;
-  const pillY = 212;
+  const pillY = 216;
   ctx.fillStyle = isMentor ? '#ffffff' : '#111318';
   ctx.beginPath();
   ctx.roundRect(pillX, pillY, pillW, pillH, 31);
   ctx.fill();
 
   ctx.fillStyle = isMentor ? '#111318' : '#ffffff';
-  ctx.font = '700 26px -apple-system, sans-serif';
+  ctx.font = '700 25px -apple-system, sans-serif';
   ctx.fillText(
-    isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียนผู้เข้าแข่งขัน',
+    isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียน / นักศึกษา',
     450,
     pillY + 40
   );
@@ -120,18 +140,18 @@ async function downloadBadgePng(badge: PersonBadge, qrDataUrl: string) {
   // Person Name
   ctx.fillStyle = isMentor ? '#ffffff' : '#111318';
   ctx.font = '700 50px -apple-system, sans-serif';
-  ctx.fillText(badge.personName.slice(0, 28), 450, 365);
+  ctx.fillText(badge.personName.slice(0, 28), 450, 372);
 
   ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.72)' : '#475569';
   ctx.font = '500 26px -apple-system, sans-serif';
-  ctx.fillText(badge.subtitle, 450, 412);
+  ctx.fillText(badge.subtitle, 450, 420);
 
   // Info Card
   ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.06)' : '#ffffff';
   ctx.strokeStyle = isMentor ? 'rgba(255,255,255,0.14)' : 'rgba(17,19,24,0.1)';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(72, 462, 756, 230, 24);
+  ctx.roundRect(72, 472, 756, 236, 24);
   ctx.fill();
   ctx.stroke();
 
@@ -154,37 +174,47 @@ async function downloadBadgePng(badge: PersonBadge, qrDataUrl: string) {
     ctx.textAlign = 'left';
   };
 
-  drawRow('ชื่อทีม', badge.teamName, 522, true);
-  drawRow('สถานศึกษา', badge.school, 582);
-  drawRow('หุ่นยนต์', badge.robotName || '-', 642);
+  drawRow('ชื่อทีม', badge.teamName, 534, true);
+  drawRow('สถานศึกษา', badge.school, 594);
+  drawRow('ชื่อหุ่นยนต์', badge.robotName || '-', 654);
 
-  // QR Code Box (always crisp white background for 100% reliable scanning)
-  const qrBoxSize = 340;
-  const qrBoxX = (900 - qrBoxSize) / 2;
-  const qrBoxY = 748;
+  // 1D Barcode Strip (crisp white quiet-zone for instant laser/CCD barcode scanning)
+  const barBoxW = 756;
+  const barBoxH = 260;
+  const barBoxX = 72;
+  const barBoxY = 772;
   ctx.fillStyle = '#ffffff';
-  ctx.strokeStyle = isMentor ? 'rgba(245,199,107,0.5)' : 'rgba(17,19,24,0.12)';
+  ctx.strokeStyle = isMentor ? 'rgba(245,199,107,0.55)' : 'rgba(17,19,24,0.14)';
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.roundRect(qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 24);
+  ctx.roundRect(barBoxX, barBoxY, barBoxW, barBoxH, 22);
   ctx.fill();
   ctx.stroke();
 
-  const qrImg = await loadImage(qrDataUrl);
-  if (qrImg) {
-    ctx.drawImage(qrImg, qrBoxX + 24, qrBoxY + 24, qrBoxSize - 48, qrBoxSize - 48);
+  const barImg = await loadImage(barcodeDataUrl);
+  if (barImg) {
+    const drawW = Math.min(barBoxW - 60, 660);
+    const ratio = barImg.height / barImg.width;
+    const drawH = Math.min(barBoxH - 44, drawW * ratio);
+    const finalW = drawH / ratio;
+    ctx.drawImage(
+      barImg,
+      barBoxX + (barBoxW - finalW) / 2,
+      barBoxY + (barBoxH - drawH) / 2,
+      finalW,
+      drawH
+    );
   }
 
-  // Badge Code & Instructions
+  // Footer Instructions
   ctx.textAlign = 'center';
   ctx.fillStyle = isMentor ? '#f5c76b' : '#d71920';
-  ctx.font = '700 34px "JetBrains Mono", monospace';
-  ctx.fillText(badge.badgeCode, 450, 1148);
+  ctx.font = '700 24px -apple-system, sans-serif';
+  ctx.fillText('ใช้ยิงบาร์โค้ดเช็คชื่อรายงานตัว ณ จุดลงทะเบียนหน้างาน', 450, 1110);
 
-  ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.7)' : '#475569';
+  ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.68)' : '#475569';
   ctx.font = '500 22px -apple-system, sans-serif';
-  ctx.fillText('สแกน QR Code เพื่อเช็คชื่อรายงานตัวหน้าสนามแข่งขัน', 450, 1196);
-  ctx.fillText('วันพุธที่ 13 มกราคม 2570 • คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 1234);
+  ctx.fillText('วันพุธที่ 13 มกราคม พ.ศ. 2570 • คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 1152);
 
   const link = document.createElement('a');
   const roleTag = isMentor ? 'MENTOR_BLACK' : 'STUDENT_WHITE';
@@ -201,32 +231,31 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string>) {
+function openPrintableBadges(badges: PersonBadge[], barcodeMap: Record<string, string>) {
   const win = window.open('', '_blank', 'width=1024,height=780');
   if (!win) return;
 
   const cardsHtml = badges
     .map((b) => {
       const isMentor = b.role === 'mentor';
-      const qr = qrMap[b.badgeCode] || '';
+      const barUrl = barcodeMap[b.badgeCode] || '';
       return `
         <div class="badge ${isMentor ? 'badge-mentor' : 'badge-student'}">
           <div class="accent"></div>
           <div class="punch"></div>
-          <div class="kicker">CE • NPU ROBOTICS 2570</div>
-          <div class="role-pill">${isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียนผู้เข้าแข่งขัน'}</div>
+          <div class="kicker">EDU ZERO ERROR • ภารกิจไร้พลาด</div>
+          <div class="role-pill">${isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียน / นักศึกษา'}</div>
           <div class="person-name">${escapeHtml(b.personName)}</div>
           <div class="person-sub">${escapeHtml(b.subtitle)}</div>
           <div class="meta-box">
             <div><span>ทีม</span><strong>${escapeHtml(b.teamName)}</strong></div>
-            <div><span>โรงเรียน</span><strong>${escapeHtml(b.school)}</strong></div>
+            <div><span>สถานศึกษา</span><strong>${escapeHtml(b.school)}</strong></div>
             <div><span>หุ่นยนต์</span><strong>${escapeHtml(b.robotName || '-')}</strong></div>
           </div>
-          <div class="qr-wrap">
-            ${qr ? `<img src="${qr}" alt="${escapeHtml(b.badgeCode)}" />` : ''}
+          <div class="barcode-wrap">
+            ${barUrl ? `<img src="${barUrl}" alt="${escapeHtml(b.badgeCode)}" />` : ''}
           </div>
-          <div class="code">${escapeHtml(b.badgeCode)}</div>
-          <div class="foot">สแกน QR เพื่อเช็คชื่อรายงานตัว • 13 ม.ค. 2570</div>
+          <div class="foot">ยิงบาร์โค้ดเช็คชื่อรายงานตัว • 13 ม.ค. 2570</div>
         </div>
       `;
     })
@@ -236,7 +265,7 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
   <html lang="th">
   <head>
     <meta charset="utf-8" />
-    <title>บัตรประจำตัวผู้เข้าแข่งขันและอาจารย์ — ${escapeHtml(badges[0]?.teamCode || '')}</title>
+    <title>บัตรประจำตัวบาร์โค้ด EDU ZERO ERROR — ${escapeHtml(badges[0]?.teamCode || '')}</title>
     <style>
       * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       body { font-family: 'IBM Plex Sans Thai', -apple-system, sans-serif; margin: 0; padding: 20px; background: #f1f5f9; color: #111318; }
@@ -245,7 +274,7 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
       .grid { display: grid; grid-template-columns: repeat(2, 8.6cm); gap: 16px; justify-content: center; }
       .badge {
         width: 8.6cm; height: 12.6cm; border-radius: 16px; overflow: hidden;
-        padding: 16px 16px 14px; position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
+        padding: 16px 14px 14px; position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
         border: 1px solid rgba(17,19,24,0.14); page-break-inside: avoid;
       }
       .badge-student { background: #ffffff; color: #111318; }
@@ -254,7 +283,7 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
       .badge-mentor .accent { background: #d4a351; }
       .punch { width: 44px; height: 8px; border-radius: 99px; background: #e2e8f0; margin-top: 6px; margin-bottom: 10px; }
       .badge-mentor .punch { background: #2c3140; }
-      .kicker { font-family: monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #d71920; }
+      .kicker { font-family: monospace; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; color: #d71920; }
       .badge-mentor .kicker { color: #f5c76b; }
       .role-pill {
         margin-top: 8px; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700;
@@ -270,14 +299,12 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
       .badge-mentor .meta-box { background: rgba(255,255,255,0.07); border-color: rgba(255,255,255,0.14); }
       .meta-box > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
       .meta-box span { opacity: 0.65; }
-      .qr-wrap {
-        margin-top: 12px; padding: 8px; background: #ffffff; border-radius: 12px;
-        border: 1px solid rgba(17,19,24,0.12);
+      .barcode-wrap {
+        width: 100%; margin-top: auto; padding: 8px 6px; background: #ffffff; border-radius: 12px;
+        border: 1px solid rgba(17,19,24,0.14); display: flex; align-items: center; justify-content: center;
       }
-      .qr-wrap img { width: 124px; height: 124px; display: block; }
-      .code { margin-top: 8px; font-family: monospace; font-size: 14px; font-weight: 700; color: #d71920; }
-      .badge-mentor .code { color: #f5c76b; }
-      .foot { margin-top: 2px; font-size: 9.5px; opacity: 0.68; }
+      .barcode-wrap img { width: 100%; max-height: 82px; object-fit: contain; display: block; }
+      .foot { margin-top: 8px; font-size: 9.5px; opacity: 0.68; }
       @media print {
         body { background: #ffffff; padding: 0; }
         .toolbar { display: none; }
@@ -286,7 +313,7 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
   </head>
   <body>
     <div class="toolbar">
-      <div><strong>ชุดบัตรประจำตัวทีม ${escapeHtml(badges[0]?.teamCode || '')}</strong> (นักเรียนสีขาว • อาจารย์สีดำ)</div>
+      <div><strong>ชุดบัตรประจำตัวบาร์โค้ดทีม ${escapeHtml(badges[0]?.teamCode || '')}</strong> (นักเรียน/นักศึกษาสีขาว • อาจารย์สีดำ)</div>
       <button onclick="window.print()">พิมพ์บัตรทั้งหมด (A4)</button>
     </div>
     <div class="grid">${cardsHtml}</div>
@@ -297,31 +324,18 @@ function openPrintableBadges(badges: PersonBadge[], qrMap: Record<string, string
 
 export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
   const badges = useMemo(() => buildBadges(props), [props]);
-  const [qrMap, setQrMap] = useState<Record<string, string>>({});
+  const [barcodeMap, setBarcodeMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    let active = true;
-    Promise.all(
-      badges.map(async (b) => {
-        const url = await QRCode.toDataURL(b.badgeCode, {
-          width: 280,
-          margin: 1,
-          errorCorrectionLevel: 'M',
-          color: { dark: '#111318', light: '#ffffff' },
-        });
-        return [b.badgeCode, url] as const;
-      })
-    ).then((entries) => {
-      if (!active) return;
-      const next: Record<string, string> = {};
-      entries.forEach(([k, v]) => {
-        next[k] = v;
-      });
-      setQrMap(next);
+    const next: Record<string, string> = {};
+    badges.forEach((b) => {
+      try {
+        next[b.badgeCode] = generateBarcodeDataUrl(b.badgeCode);
+      } catch {
+        next[b.badgeCode] = '';
+      }
     });
-    return () => {
-      active = false;
-    };
+    setBarcodeMap(next);
   }, [badges]);
 
   const studentCount = badges.filter((b) => b.role === 'student').length;
@@ -342,7 +356,7 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
           <span className="chip" style={{ background: '#ffffff', color: '#111318', border: '1px solid rgba(17,19,24,0.16)' }}>
             <User size={13} aria-hidden="true" />
-            บัตรนักเรียน (สีขาว) {studentCount} ใบ
+            บัตรนักเรียน/นักศึกษา (สีขาว) {studentCount} ใบ
           </span>
           <span className="chip" style={{ background: '#111318', color: '#ffffff', border: '1px solid #2b2f3a' }}>
             <ShieldCheck size={13} aria-hidden="true" />
@@ -353,8 +367,8 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
         <button
           type="button"
           className="btn btn-dark btn-sm"
-          onClick={() => openPrintableBadges(badges, qrMap)}
-          disabled={Object.keys(qrMap).length === 0}
+          onClick={() => openPrintableBadges(badges, barcodeMap)}
+          disabled={Object.keys(barcodeMap).length === 0}
         >
           <Printer size={15} aria-hidden="true" />
           พิมพ์บัตรทั้งหมด ({badges.length} ใบ)
@@ -365,12 +379,12 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
         style={{
           display: 'grid',
           gap: '1rem',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(15.5rem, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(16.5rem, 1fr))',
         }}
       >
         {badges.map((b) => {
           const isMentor = b.role === 'mentor';
-          const qr = qrMap[b.badgeCode];
+          const barUrl = barcodeMap[b.badgeCode];
           return (
             <div
               key={b.badgeCode}
@@ -406,11 +420,11 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
                   style={{
                     fontSize: '0.68rem',
                     fontWeight: 700,
-                    letterSpacing: '0.06em',
+                    letterSpacing: '0.04em',
                     color: isMentor ? '#f5c76b' : '#d71920',
                   }}
                 >
-                  CE • NPU ROBOTICS 2570
+                  EDU ZERO ERROR • ภารกิจไร้พลาด
                 </div>
 
                 <span
@@ -424,7 +438,7 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
                     color: isMentor ? '#111318' : '#ffffff',
                   }}
                 >
-                  {isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียน'}
+                  {isMentor ? 'MENTOR • อาจารย์ผู้ควบคุมทีม' : 'COMPETITOR • นักเรียน/นักศึกษา'}
                 </span>
 
                 <div
@@ -467,50 +481,42 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
                     <strong style={{ color: isMentor ? '#f5c76b' : '#d71920' }}>{b.teamName}</strong>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ opacity: 0.68 }}>โรงเรียน</span>
+                    <span style={{ opacity: 0.68 }}>สถานศึกษา</span>
                     <strong style={{ textAlign: 'right' }}>{b.school}</strong>
                   </div>
                 </div>
 
-                {/* Scannable QR Code */}
+                {/* Scannable 1D Barcode (Code 128) */}
                 <div
                   style={{
+                    width: '100%',
                     marginTop: '0.9rem',
-                    padding: '0.55rem',
+                    padding: '0.55rem 0.5rem',
                     borderRadius: '14px',
                     background: '#ffffff',
-                    border: isMentor ? '2px solid rgba(245,199,107,0.45)' : '1px solid rgba(17,19,24,0.1)',
+                    border: isMentor ? '2px solid rgba(245,199,107,0.45)' : '1px solid rgba(17,19,24,0.12)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  {qr ? (
+                  {barUrl ? (
                     <img
-                      src={qr}
-                      alt={`QR Code สำหรับเช็คชื่อ ${b.badgeCode}`}
-                      style={{ width: 126, height: 126, display: 'block' }}
+                      src={barUrl}
+                      alt={`บาร์โค้ดสำหรับยิงเช็คชื่อ ${b.badgeCode}`}
+                      style={{ width: '100%', maxHeight: 74, objectFit: 'contain', display: 'block' }}
                     />
                   ) : (
-                    <div style={{ width: 126, height: 126 }} />
+                    <div style={{ height: 74 }} />
                   )}
-                </div>
-
-                <div
-                  className="mono"
-                  style={{
-                    marginTop: '0.55rem',
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    color: isMentor ? '#f5c76b' : '#d71920',
-                  }}
-                >
-                  {b.badgeCode}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => qr && downloadBadgePng(b, qr)}
-                  disabled={!qr}
+                  onClick={() => barUrl && downloadBadgePng(b, barUrl)}
+                  disabled={!barUrl}
                   style={{
-                    marginTop: '0.8rem',
+                    marginTop: '0.85rem',
                     width: '100%',
                     padding: '0.55rem 0.85rem',
                     borderRadius: '12px',

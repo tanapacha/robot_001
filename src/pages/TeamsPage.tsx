@@ -23,10 +23,10 @@ import { EditorialPageHeader } from '../components/EditorialPageHeader';
 import { PersonBadgeDeck } from '../components/PersonBadgeDeck';
 
 const UPLOAD_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
-  id_card: 'บัตรนักเรียน/ประชาชน',
-  school_letter: 'หนังสือรับรอง',
-  robot_photo: 'รูปหุ่นยนต์',
-  other: 'เอกสารเพิ่มเติม',
+  id_card: 'บัตรนักเรียน/นักศึกษา',
+  school_letter: 'ใบรับรองสถานภาพ/ปพ.7',
+  robot_photo: 'เอกสารยืนยัน',
+  other: 'เอกสารยืนยัน',
 };
 
 interface TeamsPageProps {
@@ -229,7 +229,7 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
               }}
             >
               <QrCode size={15} aria-hidden="true" />
-              รับบัตรประจำตัว (QR)
+              รับบัตรประจำตัว (บาร์โค้ด)
             </button>
             <button
               type="button"
@@ -263,13 +263,13 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBlockEnd: '1rem' }}>
             <div>
               <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
-                ID BADGES &amp; QR CHECK-IN
+                ID BADGES &amp; BARCODE CHECK-IN
               </span>
               <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem' }}>
-                รับบัตรประจำตัวนักเรียน (สีขาว) และอาจารย์ (สีดำ) ย้อนหลัง
+                รับบัตรประจำตัวนักเรียน/นักศึกษา (สีขาว) และอาจารย์ (สีดำ) ย้อนหลัง
               </h2>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้เพื่อดู ดาวน์โหลด PNG หรือพิมพ์บัตร QR Code สำหรับสแกนเช็คชื่อหน้างาน
+                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้เพื่อดู ดาวน์โหลด PNG หรือพิมพ์บัตรบาร์โค้ดสำหรับยิงเช็คชื่อหน้างาน
               </p>
             </div>
             <button
@@ -412,24 +412,16 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
 
             <div className="upload-zone" style={{ padding: '1.15rem' }}>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBlockEnd: '0.65rem' }}>
-                เลือกไฟล์ที่ต้องการส่งเพิ่ม (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
+                เลือกเอกสารยืนยันที่ต้องการส่งเพิ่ม (บัตรนักเรียน/นักศึกษา หรือ ใบรับรอง/ปพ.7 — ไม่เกิน 8MB ต่อไฟล์)
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
                 <label className="btn btn-secondary btn-sm">
-                  + บัตรนักเรียน/ประชาชน
+                  + บัตรนักเรียน / บัตรนักศึกษา
                   <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'id_card')} />
                 </label>
                 <label className="btn btn-secondary btn-sm">
-                  + หนังสือรับรอง
+                  + ใบรับรองสถานภาพ / ปพ.7
                   <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'school_letter')} />
-                </label>
-                <label className="btn btn-secondary btn-sm">
-                  + ภาพถ่ายหุ่นยนต์
-                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'robot_photo')} />
-                </label>
-                <label className="btn btn-secondary btn-sm">
-                  + เอกสารอื่นๆ
-                  <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleExtraFileSelect(e, 'other')} />
                 </label>
               </div>
             </div>

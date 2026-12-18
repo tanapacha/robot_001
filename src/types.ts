@@ -2,6 +2,7 @@ export type PageId = 'home' | 'rules' | 'register' | 'teams' | 'scoreboard' | 'a
 
 export interface TeamMemberInput {
   fullName: string;
+  age: string;
   grade: string;
   emergencyPhone: string;
   medicalNote: string;

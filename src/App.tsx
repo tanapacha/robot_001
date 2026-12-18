@@ -170,7 +170,7 @@ export const App: React.FC = () => {
             type="button"
             className="brand-lockup"
             onClick={() => navigate('home')}
-            aria-label="กลับสู่หน้าแรก การแข่งขันหุ่นยนต์ สาขาวิชาคอมพิวเตอร์ศึกษา ม.นครพนม"
+            aria-label="กลับสู่หน้าแรก EDU ZERO ERROR ภารกิจไร้พลาด สาขาวิชาคอมพิวเตอร์ศึกษา ม.นครพนม"
           >
             <div className="brand-logos">
               <img
@@ -189,7 +189,7 @@ export const App: React.FC = () => {
             </div>
             <div className="brand-title-group">
               <span className="brand-kicker">CE • NPU 2570</span>
-              <span className="brand-name">Robotics Open House</span>
+              <span className="brand-name">EDU ZERO ERROR</span>
             </div>
           </button>
 
