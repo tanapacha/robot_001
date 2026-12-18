@@ -1,0 +1,700 @@
+import { GOOGLE_FORM_RESPONSE_URL } from '../data/rulesData';
+import {
+  AppealSubmission,
+  CompetitionConfig,
+  KnockoutSlot,
+  LeagueMatch,
+  MissionRecordScore,
+  RegisteredTeam,
+  RegistrationPayload,
+  TeamMemberInput,
+  VerificationStatus,
+} from '../types';
+
+const LS_CONFIG_KEY = 'cenpu_robotics_config_v1';
+const LS_TEAMS_KEY = 'cenpu_robotics_teams_v1';
+const LS_SCORES_KEY = 'cenpu_robotics_scores_v1';
+const LS_LEAGUE_KEY = 'cenpu_robotics_league_v1';
+const LS_KNOCKOUT_KEY = 'cenpu_robotics_knockout_v1';
+const LS_APPEALS_KEY = 'cenpu_robotics_appeals_v1';
+
+const CONSENT_TEXTS = [
+  'ข้าพเจ้าและทีมงานขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง และยินยอมปฏิบัติตามกติกาการแข่งขัน รวมถึงคำตัดสินของคณะกรรมการถือเป็นที่สิ้นสุด',
+  'ทีมงานจะปฏิบัติตามมาตรการความปลอดภัยอย่างเคร่งครัด (เช่น การจัดเก็บและชาร์จแบตเตอรี่ LiPo อย่างปลอดภัย ไม่ใช้อุปกรณ์ที่ก่อให้เกิดความเสียหายต่อสนามหรืออันตรายต่อผู้ร่วมงาน)',
+  'ยินยอมให้ผู้จัดงานบันทึกภาพถ่ายและวิดีโอของสมาชิกและหุ่นยนต์ เพื่อใช้ในการเผยแพร่และประชาสัมพันธ์กิจกรรม',
+] as const;
+
+const DEFAULT_SCRIPT_URL =
+  'https://script.google.com/macros/s/AKfycbxLVofEkKN2ta1_9DWo7tOunIEROSgpzG6mIvoMgnuiXwBbk0a3XGa4gVxrqq5N5CWz/exec';
+
+export function getConfig(): CompetitionConfig {
+  const envScriptUrl =
+    (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_GOOGLE_SCRIPT_URL ||
+    DEFAULT_SCRIPT_URL;
+  const defaultConfig: CompetitionConfig = {
+    scriptUrl: envScriptUrl,
+    registrationOpen: true,
+    deadlineText: 'เปิดรับสมัครตั้งแต่วันนี้เป็นต้นไป (ประกาศวันปิดรับสมัครผ่านหน้าเว็บ)',
+    venueText: 'คณะครุศาสตร์ มหาวิทยาลัยนครพนม',
+    announcementBanner: 'งาน Open House คณะครุศาสตร์ มหาวิทยาลัยนครพนม — แข่งขันวันที่ 13 มกราคม 2570',
+  };
+  try {
+    const raw = localStorage.getItem(LS_CONFIG_KEY);
+    if (!raw) return defaultConfig;
+    const parsed = JSON.parse(raw) as Partial<CompetitionConfig>;
+    return {
+      ...defaultConfig,
+      ...parsed,
+      scriptUrl: parsed.scriptUrl || envScriptUrl,
+    };
+  } catch {
+    return defaultConfig;
+  }
+}
+
+export function saveConfig(cfg: CompetitionConfig): void {
+  localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(cfg));
+}
+
+function readLocal<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function formatMemberForGoogleForm(m?: TeamMemberInput): string {
+  if (!m || !m.fullName.trim()) return '';
+  return [
+    m.fullName.trim(),
+    m.grade.trim() || '-',
+    m.emergencyPhone.trim() || '-',
+    m.medicalNote.trim() || 'ไม่มี',
+  ].join(' | ');
+}
+
+/**
+ * ส่งข้อมูลตรงเข้า Google Form ตัวเดิม (1FAIpQLSey0FtY1...) ผ่าน POST no-cors
+ * ใช้เมื่อยังไม่ได้เชื่อมต่อ Google Apps Script URL เพื่อให้ข้อมูลเข้า Google Form & Google Sheets ทันที
+ */
+export async function submitDirectToGoogleForm(
+  payload: RegistrationPayload,
+  finalDriveUrl: string
+): Promise<boolean> {
+  const params = new URLSearchParams();
+  params.append('fvv', '1');
+  params.append('pageHistory', '0,1,2,3');
+  params.append('emailAddress', payload.email.trim());
+  params.append('entry.1860922298', payload.teamName.trim());
+  params.append('entry.2071514689', payload.school.trim());
+  params.append('entry.1890262152', 'รุ่นมัธยมศึกษาตอนปลาย');
+  params.append('entry.1750320577', payload.district.trim());
+  params.append('entry.344111643', payload.province.trim());
+  params.append('entry.676585647', payload.primaryPhone.trim());
+  params.append('entry.1044767699', payload.lineId.trim());
+
+  params.append('entry.273773288', formatMemberForGoogleForm(payload.members[0]));
+  params.append('entry.1288011330', formatMemberForGoogleForm(payload.members[1]));
+  params.append('entry.1234316231', formatMemberForGoogleForm(payload.members[2]));
+  params.append('entry.587249961', formatMemberForGoogleForm(payload.members[3]));
+
+  params.append('entry.1200912621', payload.mentorName.trim());
+  params.append(
+    'entry.1995796366',
+    [payload.mentorPhone.trim(), payload.mentorEmail.trim()].filter(Boolean).join(' | ')
+  );
+  params.append('entry.11602977', payload.robotName.trim());
+  params.append('entry.2029967776', finalDriveUrl.trim());
+
+  CONSENT_TEXTS.forEach((text) => {
+    params.append('entry.1412334167', text);
+  });
+
+  try {
+    await fetch(GOOGLE_FORM_RESPONSE_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+      },
+      body: params.toString(),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface CompetitionBundle {
+  teams: RegisteredTeam[];
+  recordScores: MissionRecordScore[];
+  leagueMatches: LeagueMatch[];
+  knockoutSlots: KnockoutSlot[];
+  appeals: AppealSubmission[];
+  source: 'apps_script' | 'local';
+  rootDriveFolderUrl?: string;
+}
+
+export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBundle> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const url = new URL(cfg.scriptUrl.trim());
+      url.searchParams.set('action', adminKey ? 'adminData' : 'publicData');
+      if (adminKey) url.searchParams.set('adminKey', adminKey);
+      const res = await fetch(url.toString(), { method: 'GET' });
+      const data = await res.json();
+      if (data && data.ok) {
+        return {
+          teams: data.teams || [],
+          recordScores: data.recordScores || [],
+          leagueMatches: data.leagueMatches || [],
+          knockoutSlots: data.knockoutSlots || [],
+          appeals: data.appeals || [],
+          source: 'apps_script',
+          rootDriveFolderUrl: data.rootDriveFolderUrl || '',
+        };
+      }
+    } catch {
+      // Fallback cleanly to local storage if offline or URL invalid
+    }
+  }
+
+  return {
+    teams: readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []),
+    recordScores: readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []),
+    leagueMatches: readLocal<LeagueMatch[]>(LS_LEAGUE_KEY, []),
+    knockoutSlots: readLocal<KnockoutSlot[]>(LS_KNOCKOUT_KEY, []),
+    appeals: readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []),
+    source: 'local',
+  };
+}
+
+export async function registerTeamSubmission(payload: RegistrationPayload): Promise<{
+  ok: boolean;
+  teamCode: string;
+  driveFolderUrl: string;
+  syncedVia: 'apps_script' | 'direct_google_form';
+  error?: string;
+}> {
+  const cfg = getConfig();
+
+  // 1. หากตั้งค่า Google Apps Script URL แล้ว -> อัปโหลดไฟล์เข้า Drive + บันทึก Sheet + ยิงเข้า Google Form เดิมครบในครั้งเดียว
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const res = await fetch(cfg.scriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'registerTeam', payload }),
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        return {
+          ok: true,
+          teamCode: data.teamCode,
+          driveFolderUrl: data.driveFolderUrl || payload.driveFolderUrl,
+          syncedVia: 'apps_script',
+        };
+      }
+      return {
+        ok: false,
+        teamCode: '',
+        driveFolderUrl: '',
+        syncedVia: 'apps_script',
+        error: data?.error || 'ไม่สามารถส่งข้อมูลไปยัง Google Apps Script ได้',
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        teamCode: '',
+        driveFolderUrl: '',
+        syncedVia: 'apps_script',
+        error: `เชื่อมต่อ Google Apps Script ไม่สำเร็จ: ${String(e)}`,
+      };
+    }
+  }
+
+  // 2. กรณียังไม่ได้ใส่ Script URL -> ยิงตรงเข้า Google Form ตัวเดิม (บันทึกเข้า Google Sheet ของฟอร์มทันที) + เก็บในระบบหน้าเว็บ
+  const finalDriveUrl =
+    payload.driveFolderUrl.trim() ||
+    `[อัปโหลดผ่านหน้าเว็บ ${payload.uploadedFiles?.length || 0} ไฟล์ — รอเชื่อมต่อ Apps Script Drive]`;
+
+  await submitDirectToGoogleForm(payload, finalDriveUrl);
+
+  const currentTeams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
+  const currentScores = readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []);
+
+  const nextIndex = currentTeams.length + 1;
+  const teamCode = `CE70-${String(nextIndex).padStart(3, '0')}`;
+  const validMembers = payload.members.filter((m) => m.fullName.trim() !== '');
+
+  const newTeam: RegisteredTeam = {
+    id: teamCode,
+    teamCode,
+    submittedAt: new Date().toISOString(),
+    teamName: payload.teamName.trim(),
+    school: payload.school.trim(),
+    district: payload.district.trim(),
+    province: payload.province.trim(),
+    category: 'รุ่นมัธยมศึกษาตอนปลาย',
+    robotName: payload.robotName.trim(),
+    memberCount: validMembers.length,
+    mentorName: payload.mentorName.trim(),
+    status: 'pending',
+    group: '',
+    email: payload.email.trim(),
+    primaryPhone: payload.primaryPhone.trim(),
+    driveFolderUrl: finalDriveUrl,
+  };
+
+  const newScore: MissionRecordScore = {
+    teamId: teamCode,
+    teamCode,
+    teamName: newTeam.teamName,
+    school: newTeam.school,
+    robotName: newTeam.robotName,
+    round1Score: null,
+    round1TimeSec: null,
+    round2Score: null,
+    round2TimeSec: null,
+    bestScore: 0,
+    bestTimeSec: null,
+  };
+
+  localStorage.setItem(LS_TEAMS_KEY, JSON.stringify([newTeam, ...currentTeams]));
+  localStorage.setItem(LS_SCORES_KEY, JSON.stringify([...currentScores, newScore]));
+
+  return {
+    ok: true,
+    teamCode,
+    driveFolderUrl: finalDriveUrl,
+    syncedVia: 'direct_google_form',
+  };
+}
+
+export async function verifyAdminPasscode(adminKey: string): Promise<boolean> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const res = await fetch(cfg.scriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'verifyAdmin', adminKey }),
+      });
+      const data = await res.json();
+      return Boolean(data && data.ok);
+    } catch {
+      // Fallback to local passcode check
+    }
+  }
+  return adminKey === 'CENPU2570';
+}
+
+export async function updateTeamAdmin(
+  adminKey: string,
+  teamCode: string,
+  patch: { status?: VerificationStatus; statusNote?: string; group?: 'A' | 'B' | 'C' | 'D' | '' }
+): Promise<boolean> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'updateTeamStatus', adminKey, teamCode, ...patch }),
+    });
+    const data = await res.json();
+    return Boolean(data && data.ok);
+  }
+
+  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
+  const updated = teams.map((t) => (t.teamCode === teamCode ? { ...t, ...patch } : t));
+  localStorage.setItem(LS_TEAMS_KEY, JSON.stringify(updated));
+  return true;
+}
+
+export async function updateMissionRecordAdmin(
+  adminKey: string,
+  score: MissionRecordScore
+): Promise<boolean> {
+  const r1 = score.round1Score ?? 0;
+  const r2 = score.round2Score ?? 0;
+  const bestScore = Math.max(
+    score.round1Score !== null ? r1 : 0,
+    score.round2Score !== null ? r2 : 0
+  );
+  let bestTimeSec: number | null = null;
+  if (score.round1Score !== null && score.round2Score !== null) {
+    bestTimeSec = r1 >= r2 ? score.round1TimeSec : score.round2TimeSec;
+  } else if (score.round1Score !== null) {
+    bestTimeSec = score.round1TimeSec;
+  } else if (score.round2Score !== null) {
+    bestTimeSec = score.round2TimeSec;
+  }
+  const normalized: MissionRecordScore = { ...score, bestScore, bestTimeSec };
+
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'updateRecordScore', adminKey, score: normalized }),
+    });
+    const data = await res.json();
+    return Boolean(data && data.ok);
+  }
+
+  const scores = readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []);
+  const exists = scores.some((s) => s.teamCode === normalized.teamCode);
+  const updated = exists
+    ? scores.map((s) => (s.teamCode === normalized.teamCode ? normalized : s))
+    : [...scores, normalized];
+  localStorage.setItem(LS_SCORES_KEY, JSON.stringify(updated));
+  return true;
+}
+
+export async function saveArenaStateAdmin(
+  adminKey: string,
+  leagueMatches: LeagueMatch[],
+  knockoutSlots: KnockoutSlot[]
+): Promise<boolean> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'saveArenaState', adminKey, leagueMatches, knockoutSlots }),
+    });
+    const data = await res.json();
+    return Boolean(data && data.ok);
+  }
+
+  localStorage.setItem(LS_LEAGUE_KEY, JSON.stringify(leagueMatches));
+  localStorage.setItem(LS_KNOCKOUT_KEY, JSON.stringify(knockoutSlots));
+  return true;
+}
+
+export async function submitMatchAppeal(appeal: {
+  teamCode: string;
+  teamName: string;
+  contactPhone: string;
+  matchRef: string;
+  detail: string;
+}): Promise<{ ok: boolean; appealId: string }> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const res = await fetch(cfg.scriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'submitAppeal', appeal }),
+      });
+      const data = await res.json();
+      if (data && data.ok) return { ok: true, appealId: data.appealId };
+    } catch {
+      // Fallback local
+    }
+  }
+
+  const appealId = `AP-${Date.now().toString().slice(-6)}`;
+  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []);
+  const item: AppealSubmission = {
+    id: appealId,
+    createdAt: new Date().toISOString(),
+    teamCode: appeal.teamCode,
+    teamName: appeal.teamName,
+    contactPhone: appeal.contactPhone,
+    matchRef: appeal.matchRef,
+    detail: appeal.detail,
+    status: 'pending',
+  };
+  localStorage.setItem(LS_APPEALS_KEY, JSON.stringify([item, ...appeals]));
+  return { ok: true, appealId };
+}
+
+export async function uploadTeamDocuments(params: {
+  teamCode: string;
+  verifyPhone: string;
+  files: import('../types').UploadedFilePayload[];
+}): Promise<{
+  ok: boolean;
+  teamCode?: string;
+  teamName?: string;
+  uploadedCount?: number;
+  fileNames?: string[];
+  error?: string;
+}> {
+  const cfg = getConfig();
+  const normalizedCode = params.teamCode.trim().toUpperCase();
+  const normalizedPhone = params.verifyPhone.replace(/\D/g, '');
+
+  if (!normalizedCode) {
+    return { ok: false, error: 'กรุณาระบุรหัสทีม (เช่น CE70-001)' };
+  }
+  if (normalizedPhone.length < 9) {
+    return { ok: false, error: 'กรุณาระบุเบอร์โทรศัพท์ติดต่อหลักหรือเบอร์โค้ชให้ถูกต้อง' };
+  }
+  if (!params.files.length) {
+    return { ok: false, error: 'กรุณาเลือกไฟล์อย่างน้อย 1 ไฟล์' };
+  }
+
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const res = await fetch(cfg.scriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'uploadTeamFiles',
+          teamCode: normalizedCode,
+          verifyPhone: params.verifyPhone.trim(),
+          files: params.files,
+        }),
+      });
+      const data = await res.json();
+      if (data && data.ok) {
+        return {
+          ok: true,
+          teamCode: data.teamCode,
+          teamName: data.teamName,
+          uploadedCount: data.uploadedCount,
+          fileNames: data.fileNames || [],
+        };
+      }
+      return { ok: false, error: data?.error || 'ไม่สามารถอัปโหลดไฟล์เข้าโฟลเดอร์ทีมได้' };
+    } catch (err) {
+      return { ok: false, error: `เชื่อมต่อ Google Apps Script ไม่สำเร็จ: ${String(err)}` };
+    }
+  }
+
+  // โหมดพรีวิว/ทดสอบในเครื่อง (ยังไม่เชื่อมต่อ Apps Script URL)
+  const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
+  const target = teams.find((t) => t.teamCode.toUpperCase() === normalizedCode);
+  if (!target) {
+    return { ok: false, error: `ไม่พบรหัสทีม ${normalizedCode} ในระบบ` };
+  }
+  if (target.primaryPhone) {
+    const savedPhone = target.primaryPhone.replace(/\D/g, '');
+    if (savedPhone && savedPhone !== normalizedPhone) {
+      return { ok: false, error: 'เบอร์โทรศัพท์ไม่ตรงกับข้อมูลที่ลงทะเบียนไว้ของทีมนี้' };
+    }
+  }
+  const updated = teams.map((t) =>
+    t.teamCode.toUpperCase() === normalizedCode
+      ? {
+          ...t,
+          status: t.status === 'revision' ? ('pending' as VerificationStatus) : t.status,
+          statusNote: `อัปโหลดเอกสารเพิ่ม ${params.files.length} ไฟล์ (โหมดทดสอบในเครื่อง)`,
+        }
+      : t
+  );
+  localStorage.setItem(LS_TEAMS_KEY, JSON.stringify(updated));
+  return {
+    ok: true,
+    teamCode: target.teamCode,
+    teamName: target.teamName,
+    uploadedCount: params.files.length,
+    fileNames: params.files.map((f) => f.name),
+  };
+}
+
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function testBackendConnection(scriptUrl: string): Promise<{
+  ok: boolean;
+  sheetName?: string;
+  rootDriveFolderUrl?: string;
+  error?: string;
+}> {
+  const trimmed = scriptUrl.trim();
+  if (!trimmed) {
+    return { ok: false, error: 'กรุณาวาง Google Apps Script Web App URL ก่อนทดสอบ' };
+  }
+  try {
+    const url = new URL(trimmed);
+    url.searchParams.set('action', 'ping');
+    const res = await fetch(url.toString(), { method: 'GET' });
+    const data = await res.json();
+    if (data && data.ok) {
+      return {
+        ok: true,
+        sheetName: data.sheetName || 'Google Sheets',
+        rootDriveFolderUrl: data.rootDriveFolderUrl || '',
+      };
+    }
+    return { ok: false, error: data?.error || 'การตอบกลับจาก Apps Script ไม่ถูกต้อง' };
+  } catch (err) {
+    return { ok: false, error: `ไม่สามารถเชื่อมต่อได้: ${String(err)}` };
+  }
+}
+
+export async function updateAppealStatusAdmin(
+  adminKey: string,
+  appealId: string,
+  status: 'pending' | 'resolved'
+): Promise<boolean> {
+  const cfg = getConfig();
+  if (cfg.scriptUrl.trim()) {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'updateAppealStatus', adminKey, appealId, status }),
+    });
+    const data = await res.json();
+    return Boolean(data && data.ok);
+  }
+
+  const appeals = readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []);
+  const next = appeals.map((a) => (a.id === appealId ? { ...a, status } : a));
+  localStorage.setItem(LS_APPEALS_KEY, JSON.stringify(next));
+  return true;
+}
+
+function csvCell(v: unknown): string {
+  const s = String(v ?? '').replace(/"/g, '""');
+  return `"${s}"`;
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: unknown[][]): void {
+  const bom = '\uFEFF';
+  const lines = [
+    headers.map(csvCell).join(','),
+    ...rows.map((r) => r.map(csvCell).join(',')),
+  ];
+  const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportTeamsToCsv(teams: RegisteredTeam[]): void {
+  const statusLabel = (s: VerificationStatus) =>
+    s === 'verified' ? 'เอกสารครบถ้วน' : s === 'revision' ? 'ขอแก้ไขเอกสาร' : 'รอตรวจสอบ';
+  downloadCsvFile(
+    `CE-NPU-Teams-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['รหัสทีม', 'ชื่อทีม', 'โรงเรียน', 'จังหวัด', 'ชื่อหุ่นยนต์', 'จำนวนสมาชิก', 'อาจารย์ผู้ควบคุม', 'กลุ่มลีก', 'สถานะเอกสาร', 'เบอร์ติดต่อ', 'ลิงก์ Google Drive'],
+    teams.map((t) => [
+      t.teamCode,
+      t.teamName,
+      t.school,
+      t.province,
+      t.robotName,
+      t.memberCount,
+      t.mentorName,
+      t.group ? `Group ${t.group}` : '-',
+      statusLabel(t.status),
+      t.primaryPhone || '',
+      t.driveFolderUrl || '',
+    ])
+  );
+}
+
+export function exportScoresToCsv(scores: MissionRecordScore[]): void {
+  const sorted = [...scores].sort((a, b) => {
+    if (a.disqualified && !b.disqualified) return 1;
+    if (!a.disqualified && b.disqualified) return -1;
+    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+    return (a.bestTimeSec ?? 999999) - (b.bestTimeSec ?? 999999);
+  });
+  downloadCsvFile(
+    `CE-NPU-Scoreboard-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['อันดับ', 'รหัสทีม', 'ชื่อทีม', 'โรงเรียน', 'ชื่อหุ่นยนต์', 'รอบ 1 (แต้ม)', 'รอบ 1 (วินาที)', 'รอบ 2 (แต้ม)', 'รอบ 2 (วินาที)', 'คะแนนดีที่สุด', 'เวลาดีที่สุด (วินาที)', 'สถานะ'],
+    sorted.map((s, idx) => [
+      s.disqualified ? 'DQ' : idx + 1,
+      s.teamCode,
+      s.teamName,
+      s.school,
+      s.robotName,
+      s.round1Score ?? '',
+      s.round1TimeSec ?? '',
+      s.round2Score ?? '',
+      s.round2TimeSec ?? '',
+      s.bestScore,
+      s.bestTimeSec ?? '',
+      s.disqualified ? 'ตัดสิทธิ์ (DQ)' : 'ปกติ',
+    ])
+  );
+}
+
+function escapeHtml(str: string): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export function openPrintableTeamSheet(teams: RegisteredTeam[]): void {
+  const win = window.open('', '_blank', 'width=960,height=720');
+  if (!win) return;
+  const rowsHtml = teams
+    .map(
+      (t, i) => `
+      <tr>
+        <td style="text-align:center">${i + 1}</td>
+        <td style="font-family:monospace;font-weight:700">${escapeHtml(t.teamCode)}</td>
+        <td><strong>${escapeHtml(t.teamName)}</strong><br/><small style="color:#555">${escapeHtml(t.robotName)}</small></td>
+        <td>${escapeHtml(t.school)}<br/><small style="color:#555">${escapeHtml(t.province)}</small></td>
+        <td>${escapeHtml(t.mentorName)}<br/><small style="color:#555">${escapeHtml(t.primaryPhone || '-')}</small></td>
+        <td style="text-align:center">${t.group ? `Group ${escapeHtml(t.group)}` : '-'}</td>
+        <td style="width:120px"></td>
+      </tr>`
+    )
+    .join('');
+
+  win.document.write(`<!doctype html>
+  <html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <title>ใบเซ็นชื่อลงทะเบียนทีมเข้าแข่งขัน — CE-NPU Robotics 2570</title>
+    <style>
+      body { font-family: 'IBM Plex Sans Thai', -apple-system, sans-serif; padding: 24px; color: #111; }
+      h1 { font-size: 18px; margin: 0 0 4px; }
+      p { font-size: 12px; color: #555; margin: 0 0 16px; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { border: 1px solid #cbd5e1; padding: 8px; vertical-align: top; text-align: left; }
+      th { background: #f1f5f9; font-weight: 700; }
+      @media print { button { display: none; } body { padding: 0; } }
+    </style>
+  </head>
+  <body>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <div>
+        <h1>ใบลงทะเบียนรายงานตัวผู้เข้าแข่งขัน — CE-NPU Robotics Open House 2570</h1>
+        <p>สาขาวิชาคอมพิวเตอร์ศึกษา คณะครุศาสตร์ มหาวิทยาลัยนครพนม • วันที่ 13 มกราคม 2570 • จำนวน ${teams.length} ทีม</p>
+      </div>
+      <button onclick="window.print()" style="padding:8px 16px;background:#d71920;color:#fff;border:0;border-radius:8px;cursor:pointer;font-weight:700;">พิมพ์เอกสาร</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;text-align:center">#</th>
+          <th style="width:88px">รหัสทีม</th>
+          <th>ชื่อทีม / หุ่นยนต์</th>
+          <th>สถานศึกษา</th>
+          <th>อาจารย์ผู้ควบคุม / โทร</th>
+          <th style="width:72px;text-align:center">สายกลุ่ม</th>
+          <th style="width:120px;text-align:center">ลายเซ็นรายงานตัว</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  </body>
+  </html>`);
+  win.document.close();
+}

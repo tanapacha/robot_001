@@ -1,0 +1,1060 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  ExternalLink,
+  FolderOpen,
+  Plus,
+  Send,
+  Trash2,
+  UploadCloud,
+} from 'lucide-react';
+import {
+  CompetitionConfig,
+  PageId,
+  RegistrationPayload,
+  TeamMemberInput,
+  UploadedFilePayload,
+} from '../types';
+import {
+  fileToBase64,
+  formatMemberForGoogleForm,
+  registerTeamSubmission,
+} from '../services/competitionService';
+import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
+import { EditorialPageHeader } from '../components/EditorialPageHeader';
+import { TeamPassTicket } from '../components/TeamPassTicket';
+
+interface RegisterPageProps {
+  onNavigate: (page: PageId) => void;
+  onRegistered: () => void;
+  config: CompetitionConfig;
+}
+
+const DRAFT_STORAGE_KEY = 'cenpu_robotics_form_draft_v1';
+
+const EMPTY_MEMBER: TeamMemberInput = {
+  fullName: '',
+  grade: 'ม.5',
+  emergencyPhone: '',
+  medicalNote: 'ไม่มี',
+};
+
+const INITIAL_FORM: RegistrationPayload = {
+  email: '',
+  teamName: '',
+  school: '',
+  category: 'รุ่นมัธยมศึกษาตอนปลาย',
+  district: '',
+  province: 'นครพนม',
+  primaryPhone: '',
+  lineId: '',
+  members: [{ ...EMPTY_MEMBER }, { ...EMPTY_MEMBER }],
+  mentorName: '',
+  mentorPhone: '',
+  mentorEmail: '',
+  robotName: '',
+  attachmentMode: 'upload',
+  driveFolderUrl: '',
+  uploadedFiles: [],
+  consents: [false, false, false],
+};
+
+const FILE_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
+  id_card: 'บัตรนักเรียน/ประชาชน',
+  school_letter: 'หนังสือรับรอง',
+  robot_photo: 'รูปหุ่นยนต์',
+  other: 'เอกสารเพิ่มเติม',
+};
+
+export const RegisterPage: React.FC<RegisterPageProps> = ({
+  onNavigate,
+  onRegistered,
+  config,
+}) => {
+  const [step, setStep] = useState<number>(0);
+  const [uploadLater, setUploadLater] = useState<boolean>(false);
+  const [form, setForm] = useState<RegistrationPayload>(() => {
+    try {
+      const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<RegistrationPayload>;
+        return {
+          ...INITIAL_FORM,
+          ...parsed,
+          attachmentMode: 'upload',
+          uploadedFiles: [],
+        };
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      ...INITIAL_FORM,
+      attachmentMode: 'upload',
+    };
+  });
+
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [receipt, setReceipt] = useState<{
+    teamCode: string;
+    teamName: string;
+    school: string;
+    robotName: string;
+    driveFolderUrl: string;
+    syncedVia: 'apps_script' | 'direct_google_form';
+  } | null>(null);
+
+  const stepHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    try {
+      const { uploadedFiles: _omit, ...lightDraft } = form;
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(lightDraft));
+    } catch {
+      // ignore
+    }
+  }, [form]);
+
+  const clearFieldError = (key: string) => {
+    if (errors[key]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+  };
+
+  const validateStep = (targetStep: number): boolean => {
+    const nextErrors: Record<string, string> = {};
+
+    if (targetStep === 0) {
+      if (!form.teamName.trim()) nextErrors.teamName = 'กรุณาระบุชื่อทีม';
+      if (!form.school.trim()) nextErrors.school = 'กรุณาระบุชื่อโรงเรียนหรือสังกัด';
+      if (!form.province.trim()) nextErrors.province = 'กรุณาระบุจังหวัด';
+      if (!form.district.trim()) nextErrors.district = 'กรุณาระบุอำเภอ';
+      if (!form.primaryPhone.trim()) nextErrors.primaryPhone = 'กรุณาระบุเบอร์โทรศัพท์ติดต่อหลัก';
+      if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+        nextErrors.email = 'กรุณาระบุอีเมลติดต่อที่ถูกต้อง';
+      }
+    }
+
+    if (targetStep === 1) {
+      if (!form.members[0]?.fullName.trim()) nextErrors.member0 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 1';
+      if (!form.members[0]?.emergencyPhone.trim()) nextErrors.member0Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 1';
+      if (!form.members[1]?.fullName.trim()) nextErrors.member1 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 2';
+      if (!form.members[1]?.emergencyPhone.trim()) nextErrors.member1Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 2';
+      if (!form.mentorName.trim()) nextErrors.mentorName = 'กรุณาระบุชื่อ-นามสกุล อาจารย์ผู้ควบคุมทีม';
+      if (!form.mentorPhone.trim()) nextErrors.mentorPhone = 'กรุณาระบุเบอร์โทรศัพท์ผู้ควบคุมทีม';
+    }
+
+    if (targetStep === 2) {
+      if (!form.robotName.trim()) nextErrors.robotName = 'กรุณาตั้งชื่อหุ่นยนต์ประจำทีม';
+    }
+
+    if (targetStep === 3) {
+      if (!uploadLater && (!form.uploadedFiles || form.uploadedFiles.length === 0)) {
+        nextErrors.uploadedFiles =
+          'กรุณาแนบเอกสารอย่างน้อย 1 ไฟล์ หรือติ๊ก "ส่งเอกสารเพิ่มเติมภายหลังด้วยรหัสทีม"';
+      }
+
+      if (!form.consents[0] || !form.consents[1] || !form.consents[2]) {
+        nextErrors.consents = 'กรุณาติ๊กยอมรับเงื่อนไขความปลอดภัยและคำรับรองครบทั้ง 3 ข้อ';
+      }
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const goNext = () => {
+    if (validateStep(step)) {
+      setStep((s) => Math.min(3, s + 1));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setTimeout(() => stepHeadingRef.current?.focus(), 80);
+    }
+  };
+
+  const goPrev = () => {
+    setStep((s) => Math.max(0, s - 1));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => stepHeadingRef.current?.focus(), 80);
+  };
+
+  const updateMember = (idx: number, field: keyof TeamMemberInput, value: string) => {
+    setForm((prev) => {
+      const next = [...prev.members];
+      next[idx] = { ...next[idx], [field]: value };
+      return { ...prev, members: next };
+    });
+    clearFieldError(`member${idx}`);
+    clearFieldError(`member${idx}Phone`);
+  };
+
+  const addMemberSlot = () => {
+    if (form.members.length < 4) {
+      setForm((prev) => ({ ...prev, members: [...prev.members, { ...EMPTY_MEMBER }] }));
+    }
+  };
+
+  const removeMemberSlot = (idx: number) => {
+    if (form.members.length > 2 && idx >= 2) {
+      setForm((prev) => ({ ...prev, members: prev.members.filter((_, i) => i !== idx) }));
+    }
+  };
+
+  const handleFileSelect = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    category: UploadedFilePayload['category']
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+    clearFieldError('uploadedFiles');
+
+    const converted: UploadedFilePayload[] = [];
+    for (const file of files) {
+      if (file.size > 8 * 1024 * 1024) {
+        setErrors((prev) => ({
+          ...prev,
+          uploadedFiles: `ไฟล์ ${file.name} มีขนาดเกิน 8MB กรุณาย่อไฟล์หรือใช้ลิงก์ Google Drive`,
+        }));
+        continue;
+      }
+      const base64 = await fileToBase64(file);
+      converted.push({
+        name: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        size: file.size,
+        base64,
+        category,
+      });
+    }
+    setForm((prev) => ({
+      ...prev,
+      uploadedFiles: [...(prev.uploadedFiles || []), ...converted],
+    }));
+    e.target.value = '';
+  };
+
+  const removeUploadedFile = (idx: number) => {
+    setForm((prev) => ({
+      ...prev,
+      uploadedFiles: (prev.uploadedFiles || []).filter((_, i) => i !== idx),
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitError('');
+
+    for (let s = 0; s <= 3; s++) {
+      if (!validateStep(s)) {
+        setStep(s);
+        return;
+      }
+    }
+
+    setIsSubmitting(true);
+    const res = await registerTeamSubmission(form);
+    setIsSubmitting(false);
+
+    if (!res.ok) {
+      setSubmitError(res.error || 'เกิดข้อผิดพลาดในการส่งใบสมัคร');
+      return;
+    }
+
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+    setReceipt({
+      teamCode: res.teamCode,
+      teamName: form.teamName,
+      school: form.school,
+      robotName: form.robotName,
+      driveFolderUrl: res.driveFolderUrl,
+      syncedVia: res.syncedVia,
+    });
+    onRegistered();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  if (!config.registrationOpen) {
+    return (
+      <div className="bento-card" style={{ textAlign: 'center', padding: '3.5rem 1.5rem' }}>
+        <h1 className="page-title">ขณะนี้ปิดรับสมัครแล้ว</h1>
+        <p style={{ color: 'var(--text-muted)', marginBlock: '0.75rem 1.5rem' }}>
+          ตรวจสอบรายชื่อทีมที่มีสิทธิ์ลงแข่งและผลคะแนนสดได้ที่เมนูด้านบน
+        </p>
+        <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
+          ดูรายชื่อทีมผู้สมัคร
+        </button>
+      </div>
+    );
+  }
+
+  // APPLE WALLET / BOARDING-PASS RECEIPT WITH PNG DOWNLOAD
+  if (receipt) {
+    const issuedMemberCount = form.members.filter((m) => m.fullName.trim() !== '').length || 2;
+    return (
+      <div style={{ maxWidth: '34rem', marginInline: 'auto' }} role="status" aria-live="polite">
+        <div style={{ textAlign: 'center', marginBlockEnd: '1.5rem' }}>
+          <span className="status-pill status-verified" style={{ marginBlockEnd: '0.6rem' }}>
+            <CheckCircle2 size={15} aria-hidden="true" />
+            บันทึกข้อมูลใบสมัครเรียบร้อยแล้ว
+          </span>
+          <h1 style={{ fontSize: '1.65rem', margin: '0.35rem 0 0.35rem' }}>
+            ออกบัตรประจำตัวทีมสำเร็จ
+          </h1>
+          <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: 0 }}>
+            ข้อมูลถูกซิงก์เข้าสู่ Google Form ของสาขาวิชาคอมพิวเตอร์ศึกษาแล้ว
+          </p>
+        </div>
+
+        <TeamPassTicket
+          isIssued
+          teamCode={receipt.teamCode}
+          teamName={receipt.teamName}
+          school={receipt.school}
+          province={form.province}
+          robotName={receipt.robotName}
+          memberCount={issuedMemberCount}
+          mentorName={form.mentorName}
+        />
+
+        <div
+          className="bento-card"
+          style={{
+            marginBlockStart: '1.15rem',
+            padding: '1rem 1.2rem',
+            fontSize: '0.86rem',
+            color: 'var(--text-secondary)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: 'var(--text-primary)', marginBlockEnd: '0.35rem' }}>
+            <FolderOpen size={16} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+            สร้างโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานแล้ว
+          </div>
+          <div>
+            โฟลเดอร์ชื่อ <code className="mono" style={{ fontWeight: 700 }}>{receipt.teamCode}_{receipt.teamName}</code> ถูกจัดเก็บไว้ในระบบอย่างปลอดภัย (สิทธิ์ดูอย่างเดียว) หากต้องการส่งไฟล์เพิ่มเติมหรือแก้ไขเอกสารทีหลัง สามารถใช้ <strong>รหัสทีม ({receipt.teamCode}) + เบอร์โทรติดต่อหลัก</strong> อัปโหลดเพิ่มได้ที่หน้า <strong>รายชื่อทีม</strong>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'center',
+            gap: '0.75rem',
+            marginBlockStart: '1.35rem',
+          }}
+        >
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
+            ดูทำเนียบทีม / ส่งเอกสารเพิ่ม
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
+              setReceipt(null);
+              setUploadLater(false);
+              setForm({
+                ...INITIAL_FORM,
+                attachmentMode: 'upload',
+              });
+              setStep(0);
+            }}
+          >
+            สมัครทีมเพิ่มเติม
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const stepLabels = [
+    { num: '01', title: 'ข้อมูลทีม' },
+    { num: '02', title: 'สมาชิก & โค้ช' },
+    { num: '03', title: 'หุ่นยนต์' },
+    { num: '04', title: 'เอกสาร & ยืนยัน' },
+  ];
+
+  const filledMembersCount = form.members.filter((m) => m.fullName.trim() !== '').length;
+  const readinessPct = Math.round(
+    (([
+      Boolean(form.teamName.trim() && form.school.trim() && form.email.trim()),
+      filledMembersCount >= 2 && Boolean(form.mentorName.trim()),
+      Boolean(form.robotName.trim()),
+      (uploadLater || (form.uploadedFiles?.length || 0) > 0) &&
+        form.consents.every(Boolean),
+    ].filter(Boolean).length /
+      4) *
+      100)
+  );
+
+  return (
+    <div>
+      <EditorialPageHeader
+        indexCode="02"
+        eyebrow="ONLINE REGISTRATION"
+        title="ลงทะเบียนทีมเข้าแข่งขัน"
+        subtitle="กรอกข้อมูลครบ 4 ขั้นตอน บันทึกตรงเข้าสู่ Google Form และ Google Sheets ของสาขาโดยอัตโนมัติ"
+        actions={
+          <a
+            href={GOOGLE_FORM_SHORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn btn-secondary btn-sm"
+          >
+            <ExternalLink size={15} aria-hidden="true" />
+            Google Form สำรอง
+          </a>
+        }
+      />
+
+      {/* Step Pills */}
+      <nav aria-label="ขั้นตอนการกรอกใบสมัคร" style={{ maxWidth: '54rem' }}>
+        <ol className="step-pills">
+          {stepLabels.map((s, idx) => {
+            const isCurrent = idx === step;
+            const isDone = idx < step;
+            return (
+              <li
+                key={s.num}
+                className={`step-pill ${isDone ? 'is-done' : ''}`}
+                aria-current={isCurrent ? 'step' : undefined}
+              >
+                <span className="mono" style={{ fontSize: '0.72rem', fontWeight: 700 }}>
+                  {isDone ? `✓ STEP ${s.num}` : `STEP ${s.num}`}
+                </span>
+                <span style={{ fontWeight: 600, fontSize: '0.86rem' }}>{s.title}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+
+      <div className="register-layout">
+      <form onSubmit={handleSubmit} noValidate>
+        {/* STEP 0 */}
+        <div hidden={step !== 0}>
+          <div className="form-surface">
+            <h2
+              ref={step === 0 ? stepHeadingRef : undefined}
+              tabIndex={-1}
+              style={{ fontSize: '1.25rem', marginBlockEnd: '1.35rem' }}
+            >
+              ส่วนที่ 1: ข้อมูลทีมและสถานศึกษา
+            </h2>
+
+            <div className="form-grid-2">
+              <div className="field-group">
+                <label htmlFor="reg-teamName" className="field-label">
+                  ชื่อทีม (Team Name)<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-teamName"
+                  type="text"
+                  className="text-input"
+                  placeholder="ตั้งชื่อสั้นๆ จำง่าย และสุภาพ"
+                  value={form.teamName}
+                  aria-invalid={Boolean(errors.teamName)}
+                  onChange={(e) => {
+                    setForm({ ...form, teamName: e.target.value });
+                    clearFieldError('teamName');
+                  }}
+                />
+                {errors.teamName && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.teamName}
+                  </span>
+                )}
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="reg-category" className="field-label">รุ่นการแข่งขัน</label>
+                <input
+                  id="reg-category"
+                  type="text"
+                  className="text-input"
+                  value="รุ่นมัธยมศึกษาตอนปลาย"
+                  readOnly
+                  style={{ opacity: 0.78 }}
+                />
+              </div>
+            </div>
+
+            <div className="field-group">
+              <label htmlFor="reg-school" className="field-label">
+                โรงเรียน / สถานศึกษา<span className="req-star">*</span>
+              </label>
+              <input
+                id="reg-school"
+                type="text"
+                className="text-input"
+                placeholder="เช่น โรงเรียนปิยะมหาราชาลัย"
+                value={form.school}
+                aria-invalid={Boolean(errors.school)}
+                onChange={(e) => {
+                  setForm({ ...form, school: e.target.value });
+                  clearFieldError('school');
+                }}
+              />
+              {errors.school && (
+                <span className="field-error" role="alert">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {errors.school}
+                </span>
+              )}
+            </div>
+
+            <div className="form-grid-2">
+              <div className="field-group">
+                <label htmlFor="reg-province" className="field-label">
+                  จังหวัด<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-province"
+                  type="text"
+                  className="text-input"
+                  value={form.province}
+                  aria-invalid={Boolean(errors.province)}
+                  onChange={(e) => {
+                    setForm({ ...form, province: e.target.value });
+                    clearFieldError('province');
+                  }}
+                />
+                {errors.province && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.province}
+                  </span>
+                )}
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="reg-district" className="field-label">
+                  อำเภอ<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-district"
+                  type="text"
+                  className="text-input"
+                  placeholder="เช่น เมืองนครพนม"
+                  value={form.district}
+                  aria-invalid={Boolean(errors.district)}
+                  onChange={(e) => {
+                    setForm({ ...form, district: e.target.value });
+                    clearFieldError('district');
+                  }}
+                />
+                {errors.district && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.district}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="form-grid-2">
+              <div className="field-group">
+                <label htmlFor="reg-phone" className="field-label">
+                  เบอร์โทรศัพท์ติดต่อหลัก<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-phone"
+                  type="tel"
+                  inputMode="tel"
+                  className="text-input"
+                  placeholder="08X-XXX-XXXX"
+                  value={form.primaryPhone}
+                  aria-invalid={Boolean(errors.primaryPhone)}
+                  onChange={(e) => {
+                    setForm({ ...form, primaryPhone: e.target.value });
+                    clearFieldError('primaryPhone');
+                  }}
+                />
+                {errors.primaryPhone && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.primaryPhone}
+                  </span>
+                )}
+              </div>
+
+              <div className="field-group">
+                <label htmlFor="reg-email" className="field-label">
+                  อีเมลติดต่อหลัก<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-email"
+                  type="email"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className="text-input"
+                  placeholder="team@school.ac.th"
+                  value={form.email}
+                  aria-invalid={Boolean(errors.email)}
+                  onChange={(e) => {
+                    setForm({ ...form, email: e.target.value });
+                    clearFieldError('email');
+                  }}
+                />
+                {errors.email && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.email}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="field-group" style={{ marginBlockEnd: 0 }}>
+              <label htmlFor="reg-line" className="field-label">Line ID หรือช่องทางติดต่อสำรอง (ถ้ามี)</label>
+              <input
+                id="reg-line"
+                type="text"
+                autoCorrect="off"
+                autoCapitalize="none"
+                className="text-input"
+                placeholder="Line ID หรือ Facebook"
+                value={form.lineId}
+                onChange={(e) => setForm({ ...form, lineId: e.target.value })}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* STEP 1 */}
+        <div hidden={step !== 1}>
+          <div className="form-surface">
+            <h2
+              ref={step === 1 ? stepHeadingRef : undefined}
+              tabIndex={-1}
+              style={{ fontSize: '1.25rem', marginBlockEnd: '0.4rem' }}
+            >
+              ส่วนที่ 2: สมาชิกในทีม (2–4 คน) &amp; ผู้ควบคุมทีม
+            </h2>
+            <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBlockEnd: '1.25rem' }}>
+              กรอกแยกช่องได้เลย ระบบจะจัดฟอร์แมตคั่นด้วย <code className="mono">|</code> ส่งเข้า Google Form ให้อัตโนมัติ
+            </p>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              {form.members.map((m, idx) => {
+                const isReq = idx < 2;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      padding: '1.15rem',
+                      borderRadius: '20px',
+                      background: 'var(--bg-canvas)',
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBlockEnd: '0.85rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <strong>สมาชิกคนที่ {idx + 1}</strong>
+                        {isReq && <span className="chip chip-red">บังคับ</span>}
+                      </div>
+                      {!isReq && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          style={{ color: 'var(--status-danger)' }}
+                          onClick={() => removeMemberSlot(idx)}
+                        >
+                          <Trash2 size={14} aria-hidden="true" /> ลบ
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="form-grid-2">
+                      <div className="field-group" style={{ marginBlockEnd: '0.75rem' }}>
+                        <label htmlFor={`m-name-${idx}`} className="field-label">
+                          ชื่อ-นามสกุล{isReq && <span className="req-star">*</span>}
+                        </label>
+                        <input
+                          id={`m-name-${idx}`}
+                          type="text"
+                          className="text-input"
+                          style={{ background: '#ffffff' }}
+                          placeholder="เช่น นายธนภัทร ใจดี"
+                          value={m.fullName}
+                          aria-invalid={Boolean(errors[`member${idx}`])}
+                          onChange={(e) => updateMember(idx, 'fullName', e.target.value)}
+                        />
+                        {errors[`member${idx}`] && (
+                          <span className="field-error" role="alert">
+                            <AlertCircle size={14} aria-hidden="true" />
+                            {errors[`member${idx}`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="field-group" style={{ marginBlockEnd: '0.75rem' }}>
+                        <label htmlFor={`m-grade-${idx}`} className="field-label">ระดับชั้น</label>
+                        <select
+                          id={`m-grade-${idx}`}
+                          className="select-input"
+                          style={{ background: '#ffffff' }}
+                          value={m.grade}
+                          onChange={(e) => updateMember(idx, 'grade', e.target.value)}
+                        >
+                          <option value="ม.4">มัธยมศึกษาปีที่ 4 (ม.4)</option>
+                          <option value="ม.5">มัธยมศึกษาปีที่ 5 (ม.5)</option>
+                          <option value="ม.6">มัธยมศึกษาปีที่ 6 (ม.6)</option>
+                          <option value="ปวช.">เทียบเท่า ม.ปลาย (ปวช.)</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="form-grid-2">
+                      <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                        <label htmlFor={`m-phone-${idx}`} className="field-label">
+                          เบอร์ติดต่อฉุกเฉิน{isReq && <span className="req-star">*</span>}
+                        </label>
+                        <input
+                          id={`m-phone-${idx}`}
+                          type="tel"
+                          className="text-input"
+                          style={{ background: '#ffffff' }}
+                          placeholder="เบอร์ผู้ปกครอง / ฉุกเฉิน"
+                          value={m.emergencyPhone}
+                          aria-invalid={Boolean(errors[`member${idx}Phone`])}
+                          onChange={(e) => updateMember(idx, 'emergencyPhone', e.target.value)}
+                        />
+                        {errors[`member${idx}Phone`] && (
+                          <span className="field-error" role="alert">
+                            <AlertCircle size={14} aria-hidden="true" />
+                            {errors[`member${idx}Phone`]}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                        <label htmlFor={`m-med-${idx}`} className="field-label">แพ้ยา / โรคประจำตัว</label>
+                        <input
+                          id={`m-med-${idx}`}
+                          type="text"
+                          className="text-input"
+                          style={{ background: '#ffffff' }}
+                          placeholder='ระบุ หรือ "ไม่มี"'
+                          value={m.medicalNote}
+                          onChange={(e) => updateMember(idx, 'medicalNote', e.target.value)}
+                        />
+                      </div>
+                    </div>
+
+                    {m.fullName.trim() && (
+                      <div className="mono" style={{ marginTop: 8, fontSize: '0.73rem', color: 'var(--text-muted)' }}>
+                        → {formatMemberForGoogleForm(m)}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+
+              {form.members.length < 4 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={addMemberSlot}
+                >
+                  <Plus size={15} aria-hidden="true" /> เพิ่มสมาชิกคนที่ {form.members.length + 1}
+                </button>
+              )}
+            </div>
+
+            <div style={{ marginBlockStart: '1.75rem', paddingBlockStart: '1.5rem', borderBlockStart: '1px solid var(--hairline)' }}>
+              <h3 style={{ fontSize: '1.05rem', marginBlockEnd: '1rem' }}>
+                อาจารย์ผู้ควบคุมทีม / โค้ช (Mentor)
+              </h3>
+              <div className="field-group">
+                <label htmlFor="reg-mentorName" className="field-label">
+                  ชื่อ-นามสกุล ผู้ควบคุมทีม<span className="req-star">*</span>
+                </label>
+                <input
+                  id="reg-mentorName"
+                  type="text"
+                  className="text-input"
+                  value={form.mentorName}
+                  aria-invalid={Boolean(errors.mentorName)}
+                  onChange={(e) => {
+                    setForm({ ...form, mentorName: e.target.value });
+                    clearFieldError('mentorName');
+                  }}
+                />
+                {errors.mentorName && (
+                  <span className="field-error" role="alert">
+                    <AlertCircle size={14} aria-hidden="true" />
+                    {errors.mentorName}
+                  </span>
+                )}
+              </div>
+
+              <div className="form-grid-2">
+                <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                  <label htmlFor="reg-mentorPhone" className="field-label">
+                    เบอร์โทรศัพท์ผู้ควบคุมทีม<span className="req-star">*</span>
+                  </label>
+                  <input
+                    id="reg-mentorPhone"
+                    type="tel"
+                    className="text-input"
+                    value={form.mentorPhone}
+                    aria-invalid={Boolean(errors.mentorPhone)}
+                    onChange={(e) => {
+                      setForm({ ...form, mentorPhone: e.target.value });
+                      clearFieldError('mentorPhone');
+                    }}
+                  />
+                  {errors.mentorPhone && (
+                    <span className="field-error" role="alert">
+                      <AlertCircle size={14} aria-hidden="true" />
+                      {errors.mentorPhone}
+                    </span>
+                  )}
+                </div>
+
+                <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                  <label htmlFor="reg-mentorEmail" className="field-label">อีเมลผู้ควบคุมทีม (ถ้ามี)</label>
+                  <input
+                    id="reg-mentorEmail"
+                    type="email"
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    className="text-input"
+                    value={form.mentorEmail}
+                    onChange={(e) => setForm({ ...form, mentorEmail: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* STEP 2 */}
+        <div hidden={step !== 2}>
+          <div className="form-surface">
+            <h2
+              ref={step === 2 ? stepHeadingRef : undefined}
+              tabIndex={-1}
+              style={{ fontSize: '1.25rem', marginBlockEnd: '1.25rem' }}
+            >
+              ส่วนที่ 3: ข้อมูลหุ่นยนต์ประจำทีม
+            </h2>
+
+            <div className="field-group">
+              <label htmlFor="reg-robotName" className="field-label">
+                ชื่อหุ่นยนต์ (Robot Name)<span className="req-star">*</span>
+              </label>
+              <input
+                id="reg-robotName"
+                type="text"
+                className="text-input"
+                placeholder="เช่น NAGA-MK1"
+                value={form.robotName}
+                aria-invalid={Boolean(errors.robotName)}
+                onChange={(e) => {
+                  setForm({ ...form, robotName: e.target.value });
+                  clearFieldError('robotName');
+                }}
+              />
+              <span className="field-hint">ชื่อนี้จะแสดงบนตารางคะแนนสดและป้ายประจำสนามแข่ง</span>
+              {errors.robotName && (
+                <span className="field-error" role="alert">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {errors.robotName}
+                </span>
+              )}
+            </div>
+
+            <div style={{ padding: '1.15rem', borderRadius: '18px', background: 'var(--bg-canvas)', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+              <strong style={{ color: 'var(--text-primary)' }}>ความพร้อมทางเทคนิคก่อนลงสนาม:</strong>
+              <ul style={{ margin: '0.45rem 0 0', paddingInlineStart: '1.2rem' }}>
+                <li>สร้างและดัดแปลงหุ่นยนต์ได้อิสระ ไม่จำกัดยี่ห้อชุดหุ่นยนต์</li>
+                <li>คลื่นสื่อสารไร้สายที่อนุญาต: Zigbee / Bluetooth / Wi-Fi / 2.4GHz (สมาร์ทโฟนบังคับต้องเปิดโหมดเครื่องบิน)</li>
+                <li>โน้ตบุ๊กที่ใช้ในสนามต้องมีแบตเตอรี่ในตัว</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        {/* STEP 3 */}
+        <div hidden={step !== 3}>
+          <div className="form-surface">
+            <h2
+              ref={step === 3 ? stepHeadingRef : undefined}
+              tabIndex={-1}
+              style={{ fontSize: '1.25rem', marginBlockEnd: '1.15rem' }}
+            >
+              ส่วนที่ 4: แนบเอกสารและยืนยันคำรับรอง
+            </h2>
+
+            <div style={{ marginBlockEnd: '1.25rem' }}>
+              <div className="upload-zone">
+                <UploadCloud size={28} style={{ color: 'var(--brand-red)', marginBottom: 6 }} aria-hidden="true" />
+                <div style={{ fontWeight: 700, marginBlockEnd: '0.35rem' }}>
+                  อัปโหลดเอกสารเข้าโฟลเดอร์ทีมใน Google Drive สาขา (PDF / JPG / PNG ไม่เกิน 8MB ต่อไฟล์)
+                </div>
+                <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBlockEnd: '1rem' }}>
+                  ระบบจะสร้างโฟลเดอร์ <code className="mono">รหัสทีม_{form.teamName.trim() || 'ชื่อทีม'}</code> และจัดเก็บไฟล์ให้โดยอัตโนมัติ (ตั้งสิทธิ์ดูอย่างเดียวเพื่อความปลอดภัย)
+                </p>
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '0.5rem' }}>
+                  <label className="btn btn-secondary btn-sm">
+                    + บัตรนักเรียน/ประชาชน
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'id_card')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + หนังสือรับรอง
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'school_letter')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + ภาพถ่ายหุ่นยนต์
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'robot_photo')} />
+                  </label>
+                  <label className="btn btn-secondary btn-sm">
+                    + เอกสารอื่นๆ
+                    <input type="file" accept=".pdf,image/*" multiple hidden onChange={(e) => handleFileSelect(e, 'other')} />
+                  </label>
+                </div>
+              </div>
+
+              {form.uploadedFiles && form.uploadedFiles.length > 0 && (
+                <ul style={{ listStyle: 'none', padding: 0, margin: '0.75rem 0 0', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                  {form.uploadedFiles.map((f, idx) => (
+                    <li
+                      key={`${f.name}-${idx}`}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '0.55rem 0.9rem',
+                        borderRadius: '14px',
+                        background: 'var(--bg-canvas)',
+                        fontSize: '0.85rem',
+                      }}
+                    >
+                      <span>
+                        <strong className="mono">[{FILE_CATEGORY_LABELS[f.category]}]</strong> {f.name} ({Math.round(f.size / 1024)} KB)
+                      </span>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => removeUploadedFile(idx)}>
+                        ลบ
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <label className="checkbox-row" style={{ marginBlockStart: '0.85rem' }}>
+                <input
+                  type="checkbox"
+                  checked={uploadLater}
+                  onChange={(e) => {
+                    setUploadLater(e.target.checked);
+                    clearFieldError('uploadedFiles');
+                  }}
+                />
+                <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                  ยังไม่มีไฟล์ครบตอนนี้ — ขอสร้างโฟลเดอร์ทีมไว้ก่อน แล้วจะกลับมาส่งเอกสารเพิ่มทีหลังด้วย <strong>รหัสทีม</strong>
+                </span>
+              </label>
+
+              {!config.scriptUrl.trim() && (
+                <div style={{ marginBlockStart: '0.75rem', padding: '0.75rem 1rem', borderRadius: '14px', background: 'var(--status-warn-bg)', fontSize: '0.82rem', color: 'var(--status-warn)' }}>
+                  <strong>โหมดทดสอบในเครื่อง:</strong> ระบบยังไม่ได้เชื่อม Google Apps Script URL (เชื่อมได้ที่หน้าสตาฟ → แท็บเชื่อมระบบ) เมื่อเชื่อมแล้วไฟล์ทั้งหมดจะถูกอัปโหลดเข้า Google Drive ของสาขาโดยอัตโนมัติ
+                </div>
+              )}
+
+              {errors.uploadedFiles && (
+                <span className="field-error" role="alert" style={{ marginTop: 8 }}>
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {errors.uploadedFiles}
+                </span>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+              <div className="field-label">
+                คำรับรองและเงื่อนไขความปลอดภัย<span className="req-star">*</span>
+              </div>
+              {[
+                'ข้าพเจ้าและทีมงานขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง และยินยอมปฏิบัติตามกติกาการแข่งขัน รวมถึงคำตัดสินของคณะกรรมการถือเป็นที่สิ้นสุด',
+                'ทีมงานจะปฏิบัติตามมาตรการความปลอดภัยอย่างเคร่งครัด (เช่น การจัดเก็บและชาร์จแบตเตอรี่ LiPo อย่างปลอดภัย ไม่ใช้อุปกรณ์ที่ก่อให้เกิดความเสียหายต่อสนามหรืออันตรายต่อผู้ร่วมงาน)',
+                'ยินยอมให้ผู้จัดงานบันทึกภาพถ่ายและวิดีโอของสมาชิกและหุ่นยนต์ เพื่อใช้ในการเผยแพร่และประชาสัมพันธ์กิจกรรม',
+              ].map((text, idx) => (
+                <label key={idx} className="checkbox-row">
+                  <input
+                    type="checkbox"
+                    checked={form.consents[idx]}
+                    onChange={(e) => {
+                      const next = [...form.consents] as [boolean, boolean, boolean];
+                      next[idx] = e.target.checked;
+                      setForm({ ...form, consents: next });
+                      clearFieldError('consents');
+                    }}
+                  />
+                  <span style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{text}</span>
+                </label>
+              ))}
+              {errors.consents && (
+                <span className="field-error" role="alert">
+                  <AlertCircle size={14} aria-hidden="true" />
+                  {errors.consents}
+                </span>
+              )}
+            </div>
+
+            {submitError && (
+              <div role="alert" style={{ marginTop: 14, padding: '0.85rem 1rem', borderRadius: 14, background: 'var(--status-danger-bg)', color: 'var(--status-danger)', fontWeight: 600 }}>
+                {submitError}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          {step > 0 ? (
+            <button type="button" className="btn btn-secondary" onClick={goPrev}>
+              <ArrowLeft size={17} aria-hidden="true" /> ย้อนกลับ
+            </button>
+          ) : (
+            <span />
+          )}
+
+          {step < 3 ? (
+            <button type="button" className="btn btn-dark" onClick={goNext}>
+              ถัดไป ({step + 2}/4) <ArrowRight size={17} aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+              <Send size={17} aria-hidden="true" />
+              {isSubmitting ? 'กำลังส่งใบสมัคร...' : 'ยืนยันส่งใบสมัคร'}
+            </button>
+          )}
+        </div>
+      </form>
+
+      {/* LIVE BOARDING-PASS TEAM TICKET PREVIEW */}
+      <aside className="sticky-pass" aria-label="ตัวอย่างบัตรประจำตัวทีมแบบเรียลไทม์">
+        <TeamPassTicket
+          teamName={form.teamName}
+          school={form.school}
+          province={form.province}
+          robotName={form.robotName}
+          memberCount={filledMembersCount}
+          mentorName={form.mentorName}
+          readinessPct={readinessPct}
+        />
+      </aside>
+      </div>
+    </div>
+  );
+};
