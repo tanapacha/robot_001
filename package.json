@@ -1,0 +1,24 @@
+{
+  "name": "ce-npu-robotics-openhouse",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:deploy": "tsc -b && vite build && rm -rf deploy/UPLOAD_THIS_SITE deploy/ce-npu-robotics-upload.zip deploy/web deploy/google-apps-script deploy/.htaccess deploy/_redirects deploy/DEPLOY_GUIDE.md && mkdir -p deploy/UPLOAD_THIS_SITE && cp -R dist/. deploy/UPLOAD_THIS_SITE/ && cp google-apps-script/Code.gs deploy/GOOGLE_SCRIPT_Code.gs && (cd deploy/UPLOAD_THIS_SITE && zip -qr ../ce-npu-robotics-upload.zip .)",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.5"
+  }
+}
