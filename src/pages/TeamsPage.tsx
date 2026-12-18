@@ -347,7 +347,7 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                 รับบัตรประจำตัวนักเรียน/นักศึกษา (สีขาว) และอาจารย์ (สีดำ) ย้อนหลัง
               </h2>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้เพื่อดู ดาวน์โหลด PNG หรือพิมพ์บัตรบาร์โค้ดสำหรับยิงเช็คชื่อหน้างาน
+                กรอกชื่อทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้เพื่อดู ดาวน์โหลด PNG หรือพิมพ์บัตรบาร์โค้ดสำหรับยิงเช็คชื่อหน้างาน
               </p>
             </div>
             <button
@@ -364,13 +364,13 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
             <div className="form-grid-2" style={{ marginBlockEnd: '0.85rem' }}>
               <div className="field-group" style={{ marginBlockEnd: 0 }}>
                 <label htmlFor="badge-teamCode" className="field-label">
-                  รหัสทีม (Team Code)<span className="req-star">*</span>
+                  ชื่อทีม (Team Name)<span className="req-star">*</span>
                 </label>
                 <input
                   id="badge-teamCode"
                   type="text"
-                  className="text-input mono"
-                  placeholder="เช่น CE70-001"
+                  className="text-input"
+                  placeholder="เช่น NPU CyberBot"
                   value={badgeTeamCode}
                   onChange={(e) => setBadgeTeamCode(e.target.value)}
                   required
@@ -441,7 +441,7 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                 ส่งเอกสารเพิ่มเติม / แก้ไขไฟล์เข้าโฟลเดอร์ทีม
               </h2>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ เพื่ออัปโหลดไฟล์เข้าโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานอย่างปลอดภัย
+                กรอกชื่อทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ เพื่ออัปโหลดไฟล์เข้าโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานอย่างปลอดภัย
               </p>
             </div>
             <button
@@ -458,13 +458,13 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
             <div className="form-grid-2" style={{ marginBlockEnd: '1rem' }}>
               <div className="field-group" style={{ marginBlockEnd: 0 }}>
                 <label htmlFor="late-teamCode" className="field-label">
-                  รหัสทีม (Team Code)<span className="req-star">*</span>
+                  ชื่อทีม (Team Name)<span className="req-star">*</span>
                 </label>
                 <input
                   id="late-teamCode"
                   type="text"
-                  className="text-input mono"
-                  placeholder="เช่น CE70-001"
+                  className="text-input"
+                  placeholder="เช่น NPU CyberBot"
                   value={uploadTeamCode}
                   onChange={(e) => setUploadTeamCode(e.target.value)}
                   required
@@ -710,7 +710,7 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
-                    onClick={() => openUploadForTeam(t.teamCode)}
+                    onClick={() => openUploadForTeam(t.teamName)}
                   >
                     <UploadCloud size={13} aria-hidden="true" />
                     ส่งไฟล์เพิ่ม
@@ -790,7 +790,7 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                     type="button"
                     className="btn btn-secondary btn-sm"
                     style={{ alignSelf: 'flex-start', marginTop: 4 }}
-                    onClick={() => openUploadForTeam(t.teamCode)}
+                    onClick={() => openUploadForTeam(t.teamName)}
                   >
                     <UploadCloud size={13} aria-hidden="true" />
                     ส่งเอกสารเพิ่มเติม

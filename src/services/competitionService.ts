@@ -500,11 +500,11 @@ export async function uploadTeamDocuments(params: {
   error?: string;
 }> {
   const cfg = getConfig();
-  const normalizedCode = params.teamCode.trim().toUpperCase();
+  const teamQuery = params.teamCode.trim();
   const normalizedPhone = params.verifyPhone.replace(/\D/g, '');
 
-  if (!normalizedCode) {
-    return { ok: false, error: 'กรุณาระบุรหัสทีม (เช่น CE70-001)' };
+  if (!teamQuery) {
+    return { ok: false, error: 'กรุณาระบุชื่อทีม' };
   }
   if (normalizedPhone.length < 9) {
     return { ok: false, error: 'กรุณาระบุเบอร์โทรศัพท์ติดต่อหลักหรือเบอร์โค้ชให้ถูกต้อง' };
@@ -520,7 +520,8 @@ export async function uploadTeamDocuments(params: {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'uploadTeamFiles',
-          teamCode: normalizedCode,
+          teamCode: teamQuery,
+          teamName: teamQuery,
           verifyPhone: params.verifyPhone.trim(),
           files: params.files,
         }),
@@ -543,18 +544,22 @@ export async function uploadTeamDocuments(params: {
 
   // โหมดพรีวิว/ทดสอบในเครื่อง (ยังไม่เชื่อมต่อ Apps Script URL)
   const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
-  const target = teams.find((t) => t.teamCode.toUpperCase() === normalizedCode);
+  const qLower = teamQuery.toLowerCase();
+  const target = teams.find(
+    (t) => t.teamCode.toLowerCase() === qLower || t.teamName.toLowerCase() === qLower
+  );
   if (!target) {
-    return { ok: false, error: `ไม่พบรหัสทีม ${normalizedCode} ในระบบ` };
+    return { ok: false, error: `ไม่พบชื่อทีม "${teamQuery}" ในระบบ` };
   }
   if (target.primaryPhone) {
-    const savedPhone = target.primaryPhone.replace(/\D/g, '');
-    if (savedPhone && savedPhone !== normalizedPhone) {
+    const savedPhone = target.primaryPhone.replace(/\D/g, '').replace(/^0+/, '');
+    const inputClean = normalizedPhone.replace(/^0+/, '');
+    if (savedPhone && savedPhone !== inputClean) {
       return { ok: false, error: 'เบอร์โทรศัพท์ไม่ตรงกับข้อมูลที่ลงทะเบียนไว้ของทีมนี้' };
     }
   }
   const updated = teams.map((t) =>
-    t.teamCode.toUpperCase() === normalizedCode
+    t.teamCode === target.teamCode
       ? {
           ...t,
           status: t.status === 'revision' ? ('pending' as VerificationStatus) : t.status,
@@ -587,10 +592,10 @@ export async function fetchTeamBadgesByCode(params: {
   error?: string;
 }> {
   const cfg = getConfig();
-  const normalizedCode = params.teamCode.trim().toUpperCase();
+  const teamQuery = params.teamCode.trim();
   const normalizedPhone = params.verifyPhone.replace(/\D/g, '');
-  if (!normalizedCode || normalizedPhone.length < 9) {
-    return { ok: false, error: 'กรุณาระบุรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ให้ถูกต้อง' };
+  if (!teamQuery || normalizedPhone.length < 9) {
+    return { ok: false, error: 'กรุณาระบุชื่อทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ให้ถูกต้อง' };
   }
   if (!cfg.scriptUrl.trim()) {
     return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
@@ -601,7 +606,8 @@ export async function fetchTeamBadgesByCode(params: {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'getTeamBadges',
-        teamCode: normalizedCode,
+        teamCode: teamQuery,
+        teamName: teamQuery,
         verifyPhone: params.verifyPhone.trim(),
       }),
     });
