@@ -59,6 +59,16 @@ const CONSENT_TEXTS = [
 const DEFAULT_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbxLVofEkKN2ta1_9DWo7tOunIEROSgpzG6mIvoMgnuiXwBbk0a3XGa4gVxrqq5N5CWz/exec';
 
+const DEFAULT_REGISTRATION_CLOSE_ISO = '2027-01-10T23:59:59+07:00';
+
+export function isRegistrationOpenNow(cfg: CompetitionConfig): boolean {
+  if (!cfg.registrationOpen) return false;
+  const closeIso = cfg.closeAtIso || DEFAULT_REGISTRATION_CLOSE_ISO;
+  const closeMs = new Date(closeIso).getTime();
+  if (!Number.isNaN(closeMs) && Date.now() > closeMs) return false;
+  return true;
+}
+
 export function getConfig(): CompetitionConfig {
   const envScriptUrl =
     (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_GOOGLE_SCRIPT_URL ||
@@ -66,9 +76,10 @@ export function getConfig(): CompetitionConfig {
   const defaultConfig: CompetitionConfig = {
     scriptUrl: envScriptUrl,
     registrationOpen: true,
-    deadlineText: 'เปิดรับสมัครตั้งแต่วันนี้เป็นต้นไป (ประกาศวันปิดรับสมัครผ่านหน้าเว็บ)',
+    closeAtIso: DEFAULT_REGISTRATION_CLOSE_ISO,
+    deadlineText: 'เปิดรับสมัครตั้งแต่วันนี้ – 10 มกราคม 2570 (เวลา 23:59 น.)',
     venueText: 'คณะครุศาสตร์ มหาวิทยาลัยนครพนม',
-    announcementBanner: 'งาน Open House คณะครุศาสตร์ มหาวิทยาลัยนครพนม — แข่งขันวันที่ 13 มกราคม 2570',
+    announcementBanner: 'EDU ZERO ERROR ภารกิจไร้พลาด — ปิดรับสมัคร 10 ม.ค. 2570 • แข่งขัน 13 ม.ค. 2570',
   };
   try {
     const raw = localStorage.getItem(LS_CONFIG_KEY);
@@ -86,6 +97,27 @@ export function getConfig(): CompetitionConfig {
 
 export function saveConfig(cfg: CompetitionConfig): void {
   localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(cfg));
+}
+
+export async function saveConfigAdmin(
+  adminKey: string,
+  cfg: CompetitionConfig
+): Promise<boolean> {
+  saveConfig(cfg);
+  if (cfg.scriptUrl.trim()) {
+    try {
+      const res = await fetch(cfg.scriptUrl.trim(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'saveConfig', adminKey, config: cfg }),
+      });
+      const data = await res.json();
+      return Boolean(data && data.ok);
+    } catch {
+      return false;
+    }
+  }
+  return true;
 }
 
 function readLocal<T>(key: string, fallback: T): T {
@@ -172,6 +204,7 @@ export interface CompetitionBundle {
   source: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
   emailQuota?: number | null;
+  remoteConfig?: Partial<CompetitionConfig>;
 }
 
 export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promise<CompetitionBundle> {
@@ -196,6 +229,7 @@ export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promi
           source: 'apps_script',
           rootDriveFolderUrl: data.rootDriveFolderUrl || '',
           emailQuota: typeof data.emailQuota === 'number' ? data.emailQuota : null,
+          remoteConfig: data.config || undefined,
         };
       }
     } catch {

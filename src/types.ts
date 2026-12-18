@@ -158,6 +158,7 @@ export interface AppealSubmission {
 export interface CompetitionConfig {
   scriptUrl: string;
   registrationOpen: boolean;
+  closeAtIso?: string;
   deadlineText: string;
   venueText: string;
   announcementBanner: string;

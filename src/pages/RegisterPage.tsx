@@ -21,6 +21,7 @@ import {
 import {
   fileToBase64,
   formatMemberForGoogleForm,
+  isRegistrationOpenNow,
   registerTeamSubmission,
 } from '../services/competitionService';
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
@@ -286,12 +287,12 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (!config.registrationOpen) {
+  if (!isRegistrationOpenNow(config)) {
     return (
       <div className="bento-card" style={{ textAlign: 'center', padding: '3.5rem 1.5rem' }}>
         <h1 className="page-title">ขณะนี้ปิดรับสมัครแล้ว</h1>
         <p style={{ color: 'var(--text-muted)', marginBlock: '0.75rem 1.5rem' }}>
-          ตรวจสอบรายชื่อทีมที่มีสิทธิ์ลงแข่งและผลคะแนนสดได้ที่เมนูด้านบน
+          ปิดรับสมัครเมื่อวันที่ 10 มกราคม 2570 เวลา 23:59 น. — ตรวจสอบรายชื่อทีม รับบัตรบาร์โค้ด และผลคะแนนสดได้ที่เมนูด้านบน
         </p>
         <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
           ดูรายชื่อทีมผู้สมัคร

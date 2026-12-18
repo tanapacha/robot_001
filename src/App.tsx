@@ -103,6 +103,13 @@ export const App: React.FC = () => {
     if (bundle.emailQuota !== undefined) {
       setEmailQuota(bundle.emailQuota);
     }
+    if (bundle.remoteConfig) {
+      setConfig((prev) => ({
+        ...prev,
+        ...bundle.remoteConfig,
+        scriptUrl: prev.scriptUrl,
+      }));
+    }
     setIsLoading(false);
   }, []);
 

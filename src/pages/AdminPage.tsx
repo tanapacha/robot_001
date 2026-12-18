@@ -42,7 +42,7 @@ import {
   getStaffSession,
   openPrintableTeamSheet,
   saveArenaStateAdmin,
-  saveConfig,
+  saveConfigAdmin,
   saveStaffSession,
   testBackendConnection,
   updateAppealStatusAdmin,
@@ -253,12 +253,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setStaffCodeInput('');
   };
 
-  const handleSaveConfig = (e: React.FormEvent) => {
+  const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    saveConfig(draftConfig);
+    const synced = await saveConfigAdmin(adminKey, draftConfig);
     onConfigChange(draftConfig);
     onRefreshAll(adminKey);
-    notify('บันทึกการตั้งค่าและลิงก์ Google Apps Script แล้ว');
+    notify(
+      synced
+        ? 'บันทึกการตั้งค่าลง Google Sheets เรียบร้อยแล้ว (มีผลกับผู้เข้าชมทุกคนทันที)'
+        : 'บันทึกการตั้งค่าในเครื่องแล้ว'
+    );
   };
 
   const handleStatusUpdate = async (
