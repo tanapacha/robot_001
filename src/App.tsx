@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   AppealSubmission,
+  CheckInRecord,
   CompetitionConfig,
   KnockoutSlot,
   LeagueMatch,
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
   const [leagueMatches, setLeagueMatches] = useState<LeagueMatch[]>([]);
   const [knockoutSlots, setKnockoutSlots] = useState<KnockoutSlot[]>([]);
   const [appeals, setAppeals] = useState<AppealSubmission[]>([]);
+  const [checkIns, setCheckIns] = useState<CheckInRecord[]>([]);
   const [dataSource, setDataSource] = useState<'apps_script' | 'local'>('local');
   const [rootDriveFolderUrl, setRootDriveFolderUrl] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -86,6 +88,7 @@ export const App: React.FC = () => {
     setLeagueMatches(bundle.leagueMatches);
     setKnockoutSlots(bundle.knockoutSlots);
     setAppeals(bundle.appeals);
+    setCheckIns(bundle.checkIns);
     setDataSource(bundle.source);
     if (bundle.rootDriveFolderUrl) {
       setRootDriveFolderUrl(bundle.rootDriveFolderUrl);
@@ -284,6 +287,7 @@ export const App: React.FC = () => {
                 leagueMatches={leagueMatches}
                 knockoutSlots={knockoutSlots}
                 appeals={appeals}
+                checkIns={checkIns}
                 config={config}
                 dataSource={dataSource}
                 rootDriveFolderUrl={rootDriveFolderUrl}

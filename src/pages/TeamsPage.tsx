@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   List,
   MapPin,
+  QrCode,
   RefreshCw,
   Search,
   UploadCloud,
@@ -14,11 +15,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { PageId, RegisteredTeam, UploadedFilePayload, VerificationStatus } from '../types';
-import { fileToBase64, uploadTeamDocuments } from '../services/competitionService';
+import { PageId, RegisteredTeam, TeamMemberInput, UploadedFilePayload, VerificationStatus } from '../types';
+import { fetchTeamBadgesByCode, fileToBase64, uploadTeamDocuments } from '../services/competitionService';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
+import { PersonBadgeDeck } from '../components/PersonBadgeDeck';
 
 const UPLOAD_CATEGORY_LABELS: Record<UploadedFilePayload['category'], string> = {
   id_card: 'บัตรนักเรียน/ประชาชน',
@@ -70,6 +72,48 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | VerificationStatus>('all');
   const [viewMode, setViewMode] = useState<'bento' | 'list'>('list');
+
+  // Late badge download panel state
+  const [showBadgePanel, setShowBadgePanel] = useState(false);
+  const [badgeTeamCode, setBadgeTeamCode] = useState('');
+  const [badgePhone, setBadgePhone] = useState('');
+  const [loadingBadges, setLoadingBadges] = useState(false);
+  const [badgeError, setBadgeError] = useState('');
+  const [fetchedBadgeData, setFetchedBadgeData] = useState<{
+    teamCode: string;
+    teamName: string;
+    school: string;
+    province?: string;
+    robotName: string;
+    mentorName: string;
+    members: TeamMemberInput[];
+  } | null>(null);
+  const badgePanelRef = useRef<HTMLDivElement>(null);
+
+  const handleFetchBadges = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBadgeError('');
+    setLoadingBadges(true);
+    const res = await fetchTeamBadgesByCode({
+      teamCode: badgeTeamCode,
+      verifyPhone: badgePhone,
+    });
+    setLoadingBadges(false);
+    if (!res.ok || !res.teamCode) {
+      setFetchedBadgeData(null);
+      setBadgeError(res.error || 'ไม่พบข้อมูลบัตรของทีมนี้');
+      return;
+    }
+    setFetchedBadgeData({
+      teamCode: res.teamCode,
+      teamName: res.teamName || '',
+      school: res.school || '',
+      province: res.province,
+      robotName: res.robotName || '',
+      mentorName: res.mentorName || '',
+      members: res.members || [],
+    });
+  };
 
   // Late document upload panel state
   const [showUploadPanel, setShowUploadPanel] = useState(false);
@@ -178,7 +222,22 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
             <button
               type="button"
               className="btn btn-secondary btn-sm"
-              onClick={() => openUploadForTeam()}
+              onClick={() => {
+                setShowUploadPanel(false);
+                setShowBadgePanel(true);
+                setTimeout(() => badgePanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+              }}
+            >
+              <QrCode size={15} aria-hidden="true" />
+              รับบัตรประจำตัว (QR)
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setShowBadgePanel(false);
+                openUploadForTeam();
+              }}
             >
               <UploadCloud size={15} aria-hidden="true" />
               ส่งเอกสารเพิ่ม
@@ -194,6 +253,100 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
           </>
         }
       />
+
+      {showBadgePanel && (
+        <div
+          ref={badgePanelRef}
+          className="bento-card"
+          style={{ marginBlockEnd: '1.5rem', padding: '1.5rem' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBlockEnd: '1rem' }}>
+            <div>
+              <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
+                ID BADGES &amp; QR CHECK-IN
+              </span>
+              <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem' }}>
+                รับบัตรประจำตัวนักเรียน (สีขาว) และอาจารย์ (สีดำ) ย้อนหลัง
+              </h2>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
+                กรอกรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้เพื่อดู ดาวน์โหลด PNG หรือพิมพ์บัตร QR Code สำหรับสแกนเช็คชื่อหน้างาน
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              aria-label="ปิดหน้าต่างรับบัตรประจำตัว"
+              onClick={() => setShowBadgePanel(false)}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={handleFetchBadges} style={{ marginBlockEnd: fetchedBadgeData ? '1.25rem' : 0 }}>
+            <div className="form-grid-2" style={{ marginBlockEnd: '0.85rem' }}>
+              <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                <label htmlFor="badge-teamCode" className="field-label">
+                  รหัสทีม (Team Code)<span className="req-star">*</span>
+                </label>
+                <input
+                  id="badge-teamCode"
+                  type="text"
+                  className="text-input mono"
+                  placeholder="เช่น CE70-001"
+                  value={badgeTeamCode}
+                  onChange={(e) => setBadgeTeamCode(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group" style={{ marginBlockEnd: 0 }}>
+                <label htmlFor="badge-phone" className="field-label">
+                  เบอร์โทรติดต่อหลัก หรือเบอร์โค้ช<span className="req-star">*</span>
+                </label>
+                <input
+                  id="badge-phone"
+                  type="tel"
+                  inputMode="tel"
+                  className="text-input"
+                  placeholder="08X-XXX-XXXX"
+                  value={badgePhone}
+                  onChange={(e) => setBadgePhone(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+
+            {badgeError && (
+              <div
+                role="alert"
+                style={{
+                  marginBlockEnd: '0.85rem',
+                  padding: '0.65rem 0.9rem',
+                  borderRadius: '12px',
+                  fontSize: '0.84rem',
+                  fontWeight: 600,
+                  background: 'var(--status-danger-bg)',
+                  color: 'var(--status-danger)',
+                }}
+              >
+                {badgeError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button type="submit" className="btn btn-primary btn-sm" disabled={loadingBadges}>
+                <QrCode size={15} aria-hidden="true" />
+                {loadingBadges ? 'กำลังดึงข้อมูลบัตร...' : 'แสดงบัตรประจำตัวทีม'}
+              </button>
+            </div>
+          </form>
+
+          {fetchedBadgeData && (
+            <div style={{ paddingBlockStart: '1.25rem', borderBlockStart: '1px solid var(--hairline)' }}>
+              <PersonBadgeDeck {...fetchedBadgeData} />
+            </div>
+          )}
+        </div>
+      )}
 
       {showUploadPanel && (
         <div

@@ -7,6 +7,7 @@ import {
   KeyRound,
   LogOut,
   Printer,
+  QrCode,
   RefreshCw,
   Save,
   Search,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   AppealSubmission,
+  CheckInRecord,
   CompetitionConfig,
   KnockoutSlot,
   LeagueMatch,
@@ -40,6 +42,7 @@ import {
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
+import { QrCheckInScanner } from '../components/QrCheckInScanner';
 
 interface AdminPageProps {
   teams: RegisteredTeam[];
@@ -47,6 +50,7 @@ interface AdminPageProps {
   leagueMatches: LeagueMatch[];
   knockoutSlots: KnockoutSlot[];
   appeals: AppealSubmission[];
+  checkIns: CheckInRecord[];
   config: CompetitionConfig;
   dataSource: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
@@ -54,7 +58,7 @@ interface AdminPageProps {
   onRefreshAll: (adminKey?: string) => void;
 }
 
-type AdminTab = 'teams' | 'drive' | 'scores' | 'appeals' | 'setup';
+type AdminTab = 'teams' | 'checkin' | 'drive' | 'scores' | 'appeals' | 'setup';
 
 export const AdminPage: React.FC<AdminPageProps> = ({
   teams,
@@ -62,6 +66,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   leagueMatches,
   knockoutSlots,
   appeals,
+  checkIns,
   config,
   dataSource,
   rootDriveFolderUrl = '',
@@ -417,6 +422,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           }}
           options={[
             { id: 'teams', label: `รายชื่อทีม (${teams.length})`, icon: <Users size={15} aria-hidden="true" /> },
+            { id: 'checkin', label: `เช็คชื่อ (${checkIns.length})`, icon: <QrCode size={15} aria-hidden="true" /> },
             { id: 'drive', label: `คลัง Drive (${schoolGroups.length} รร.)`, icon: <FolderOpen size={15} aria-hidden="true" /> },
             { id: 'scores', label: 'กรอกคะแนนสด', icon: <Trophy size={15} aria-hidden="true" /> },
             { id: 'appeals', label: `อุทธรณ์ (${appeals.length})` },
@@ -542,6 +548,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* TAB 1.5: QR CHECK-IN SCANNER */}
+      <div hidden={activeTab !== 'checkin'}>
+        {activeTab === 'checkin' && (
+          <QrCheckInScanner
+            adminKey={adminKey}
+            checkIns={checkIns}
+            onCheckedIn={() => onRefreshAll(adminKey)}
+          />
+        )}
       </div>
 
       {/* TAB 2: SCHOOL-GROUPED GOOGLE DRIVE DIRECTORY */}

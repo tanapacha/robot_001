@@ -57,6 +57,32 @@ export interface RegisteredTeam {
   primaryPhone?: string;
   email?: string;
   driveFolderUrl?: string;
+  members?: TeamMemberInput[];
+}
+
+export type BadgeRole = 'student' | 'mentor';
+
+export interface PersonBadge {
+  badgeCode: string; // e.g. CE70-001-S1 or CE70-001-T1
+  role: BadgeRole;
+  personName: string;
+  subtitle: string; // e.g. ม.5 or อาจารย์ผู้ควบคุมทีม
+  teamCode: string;
+  teamName: string;
+  school: string;
+  province?: string;
+  robotName: string;
+}
+
+export interface CheckInRecord {
+  badgeCode: string;
+  teamCode: string;
+  role: BadgeRole;
+  personName: string;
+  grade: string;
+  teamName: string;
+  school: string;
+  checkedInAt: string;
 }
 
 export interface LeagueMatch {

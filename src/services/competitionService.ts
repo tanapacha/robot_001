@@ -1,6 +1,7 @@
 import { GOOGLE_FORM_RESPONSE_URL } from '../data/rulesData';
 import {
   AppealSubmission,
+  CheckInRecord,
   CompetitionConfig,
   KnockoutSlot,
   LeagueMatch,
@@ -134,6 +135,7 @@ export interface CompetitionBundle {
   leagueMatches: LeagueMatch[];
   knockoutSlots: KnockoutSlot[];
   appeals: AppealSubmission[];
+  checkIns: CheckInRecord[];
   source: 'apps_script' | 'local';
   rootDriveFolderUrl?: string;
 }
@@ -154,6 +156,7 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
           leagueMatches: data.leagueMatches || [],
           knockoutSlots: data.knockoutSlots || [],
           appeals: data.appeals || [],
+          checkIns: data.checkIns || [],
           source: 'apps_script',
           rootDriveFolderUrl: data.rootDriveFolderUrl || '',
         };
@@ -169,6 +172,7 @@ export async function fetchCompetitionData(adminKey = ''): Promise<CompetitionBu
     leagueMatches: readLocal<LeagueMatch[]>(LS_LEAGUE_KEY, []),
     knockoutSlots: readLocal<KnockoutSlot[]>(LS_KNOCKOUT_KEY, []),
     appeals: readLocal<AppealSubmission[]>(LS_APPEALS_KEY, []),
+    checkIns: [],
     source: 'local',
   };
 }
@@ -497,6 +501,116 @@ export async function uploadTeamDocuments(params: {
     uploadedCount: params.files.length,
     fileNames: params.files.map((f) => f.name),
   };
+}
+
+export async function fetchTeamBadgesByCode(params: {
+  teamCode: string;
+  verifyPhone: string;
+}): Promise<{
+  ok: boolean;
+  teamCode?: string;
+  teamName?: string;
+  school?: string;
+  province?: string;
+  robotName?: string;
+  mentorName?: string;
+  members?: TeamMemberInput[];
+  error?: string;
+}> {
+  const cfg = getConfig();
+  const normalizedCode = params.teamCode.trim().toUpperCase();
+  const normalizedPhone = params.verifyPhone.replace(/\D/g, '');
+  if (!normalizedCode || normalizedPhone.length < 9) {
+    return { ok: false, error: 'กรุณาระบุรหัสทีมและเบอร์โทรศัพท์ที่ลงทะเบียนไว้ให้ถูกต้อง' };
+  }
+  if (!cfg.scriptUrl.trim()) {
+    return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
+  }
+  try {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'getTeamBadges',
+        teamCode: normalizedCode,
+        verifyPhone: params.verifyPhone.trim(),
+      }),
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      return {
+        ok: true,
+        teamCode: data.teamCode,
+        teamName: data.teamName,
+        school: data.school,
+        province: data.province,
+        robotName: data.robotName,
+        mentorName: data.mentorName,
+        members: data.members || [],
+      };
+    }
+    return { ok: false, error: data?.error || 'ไม่พบข้อมูลบัตรของทีมนี้' };
+  } catch (err) {
+    return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
+  }
+}
+
+export async function checkInBadgeAdmin(
+  adminKey: string,
+  badgeCode: string
+): Promise<{
+  ok: boolean;
+  alreadyCheckedIn?: boolean;
+  record?: CheckInRecord;
+  error?: string;
+}> {
+  const cfg = getConfig();
+  const cleanCode = badgeCode.trim().toUpperCase();
+  if (!cleanCode) {
+    return { ok: false, error: 'กรุณาระบุหรือสแกนรหัสบัตร' };
+  }
+  if (!cfg.scriptUrl.trim()) {
+    return { ok: false, error: 'ยังไม่ได้เชื่อมต่อระบบ Google Apps Script' };
+  }
+  try {
+    const res = await fetch(cfg.scriptUrl.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'checkInBadge',
+        adminKey,
+        badgeCode: cleanCode,
+      }),
+    });
+    const data = await res.json();
+    if (data && data.ok) {
+      return {
+        ok: true,
+        alreadyCheckedIn: Boolean(data.alreadyCheckedIn),
+        record: data.record,
+      };
+    }
+    return { ok: false, error: data?.error || 'ไม่สามารถเช็คชื่อบัตรนี้ได้' };
+  } catch (err) {
+    return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
+  }
+}
+
+export function exportCheckInsToCsv(checkIns: CheckInRecord[]): void {
+  downloadCsvFile(
+    `CE-NPU-CheckIns-${new Date().toISOString().slice(0, 10)}.csv`,
+    ['รหัสบัตร', 'รหัสทีม', 'ประเภท', 'ชื่อ-นามสกุล', 'ระดับชั้น/ตำแหน่ง', 'ชื่อทีม', 'โรงเรียน', 'เวลาเช็คชื่อ'],
+    checkIns.map((c) => [
+      c.badgeCode,
+      c.teamCode,
+      c.role === 'mentor' ? 'อาจารย์ผู้ควบคุมทีม (บัตรสีดำ)' : 'นักเรียนผู้เข้าแข่งขัน (บัตรสีขาว)',
+      c.personName,
+      c.grade,
+      c.teamName,
+      c.school,
+      c.checkedInAt ? new Date(c.checkedInAt).toLocaleString('th-TH') : '',
+    ])
+  );
 }
 
 export function fileToBase64(file: File): Promise<string> {

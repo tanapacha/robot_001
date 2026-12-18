@@ -26,6 +26,7 @@ import {
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
 import { TeamPassTicket } from '../components/TeamPassTicket';
+import { PersonBadgeDeck } from '../components/PersonBadgeDeck';
 
 interface RegisterPageProps {
   onNavigate: (page: PageId) => void;
@@ -295,39 +296,39 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     );
   }
 
-  // APPLE WALLET / BOARDING-PASS RECEIPT WITH PNG DOWNLOAD
+  // RECEIPT WITH INDIVIDUAL QR BADGES (STUDENT = WHITE, MENTOR = BLACK)
   if (receipt) {
-    const issuedMemberCount = form.members.filter((m) => m.fullName.trim() !== '').length || 2;
     return (
-      <div style={{ maxWidth: '34rem', marginInline: 'auto' }} role="status" aria-live="polite">
+      <div style={{ maxWidth: '64rem', marginInline: 'auto' }} role="status" aria-live="polite">
         <div style={{ textAlign: 'center', marginBlockEnd: '1.5rem' }}>
           <span className="status-pill status-verified" style={{ marginBlockEnd: '0.6rem' }}>
             <CheckCircle2 size={15} aria-hidden="true" />
             บันทึกข้อมูลใบสมัครเรียบร้อยแล้ว
           </span>
-          <h1 style={{ fontSize: '1.65rem', margin: '0.35rem 0 0.35rem' }}>
-            ออกบัตรประจำตัวทีมสำเร็จ
+          <h1 style={{ fontSize: '1.75rem', margin: '0.35rem 0 0.35rem' }}>
+            ออกบัตรประจำตัว QR Code สำเร็จ
           </h1>
-          <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: 0 }}>
-            ข้อมูลถูกซิงก์เข้าสู่ Google Form ของสาขาวิชาคอมพิวเตอร์ศึกษาแล้ว
+          <p style={{ fontSize: '0.92rem', color: 'var(--text-muted)', margin: 0 }}>
+            รหัสทีม <strong className="mono" style={{ color: 'var(--brand-red)' }}>{receipt.teamCode}</strong> • แยกบัตรนักเรียน (สีขาว) และอาจารย์ผู้ควบคุมทีม (สีดำ) พร้อมสแกนเช็คชื่อหน้างานได้ทันที
           </p>
         </div>
 
-        <TeamPassTicket
-          isIssued
-          teamCode={receipt.teamCode}
-          teamName={receipt.teamName}
-          school={receipt.school}
-          province={form.province}
-          robotName={receipt.robotName}
-          memberCount={issuedMemberCount}
-          mentorName={form.mentorName}
-        />
+        <div className="bento-card" style={{ padding: '1.5rem', marginBlockEnd: '1.25rem' }}>
+          <PersonBadgeDeck
+            teamCode={receipt.teamCode}
+            teamName={receipt.teamName}
+            school={receipt.school}
+            province={form.province}
+            robotName={receipt.robotName}
+            mentorName={form.mentorName}
+            members={form.members}
+          />
+        </div>
 
         <div
           className="bento-card"
           style={{
-            marginBlockStart: '1.15rem',
+            marginBlockEnd: '1.25rem',
             padding: '1rem 1.2rem',
             fontSize: '0.86rem',
             color: 'var(--text-secondary)',
@@ -338,7 +339,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
             สร้างโฟลเดอร์ทีมใน Google Drive ของผู้จัดงานแล้ว
           </div>
           <div>
-            โฟลเดอร์ชื่อ <code className="mono" style={{ fontWeight: 700 }}>{receipt.teamCode}_{receipt.teamName}</code> ถูกจัดเก็บไว้ในระบบอย่างปลอดภัย (สิทธิ์ดูอย่างเดียว) หากต้องการส่งไฟล์เพิ่มเติมหรือแก้ไขเอกสารทีหลัง สามารถใช้ <strong>รหัสทีม ({receipt.teamCode}) + เบอร์โทรติดต่อหลัก</strong> อัปโหลดเพิ่มได้ที่หน้า <strong>รายชื่อทีม</strong>
+            โฟลเดอร์ชื่อ <code className="mono" style={{ fontWeight: 700 }}>{receipt.teamCode}_{receipt.teamName}</code> ถูกจัดเก็บไว้ในระบบอย่างปลอดภัย (สิทธิ์ดูอย่างเดียว) หากต้องการส่งไฟล์เพิ่มหรือดาวน์โหลดบัตรประจำตัวย้อนหลัง สามารถใช้ <strong>รหัสทีม ({receipt.teamCode}) + เบอร์โทรติดต่อหลัก</strong> ได้ที่หน้า <strong>รายชื่อทีม</strong>
           </div>
         </div>
 
@@ -348,7 +349,6 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
             flexWrap: 'wrap',
             justifyContent: 'center',
             gap: '0.75rem',
-            marginBlockStart: '1.35rem',
           }}
         >
           <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
