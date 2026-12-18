@@ -54,6 +54,8 @@ export interface RegisteredTeam {
   status: VerificationStatus;
   statusNote?: string;
   group?: 'A' | 'B' | 'C' | 'D' | '';
+  // Public-safe badge fields (only for verified teams — no phone/email/medical data)
+  badgeMembers?: TeamMemberInput[];
   // Admin-only fields (only returned/displayed when admin pin verified or local demo)
   primaryPhone?: string;
   email?: string;

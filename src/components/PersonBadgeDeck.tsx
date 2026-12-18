@@ -340,6 +340,19 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
 
   const studentCount = badges.filter((b) => b.role === 'student').length;
   const mentorCount = badges.filter((b) => b.role === 'mentor').length;
+  const [downloadingAll, setDownloadingAll] = useState(false);
+
+  const handleDownloadAllPng = async () => {
+    setDownloadingAll(true);
+    for (const b of badges) {
+      const barUrl = barcodeMap[b.badgeCode];
+      if (barUrl) {
+        await downloadBadgePng(b, barUrl);
+        await new Promise((r) => setTimeout(r, 220));
+      }
+    }
+    setDownloadingAll(false);
+  };
 
   return (
     <div>
@@ -364,15 +377,26 @@ export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {
           </span>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-dark btn-sm"
-          onClick={() => openPrintableBadges(badges, barcodeMap)}
-          disabled={Object.keys(barcodeMap).length === 0}
-        >
-          <Printer size={15} aria-hidden="true" />
-          พิมพ์บัตรทั้งหมด ({badges.length} ใบ)
-        </button>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={handleDownloadAllPng}
+            disabled={downloadingAll || Object.keys(barcodeMap).length === 0}
+          >
+            <Download size={15} aria-hidden="true" />
+            {downloadingAll ? 'กำลังดาวน์โหลด...' : `ดาวน์โหลดทุกใบ PNG (${badges.length} ใบ)`}
+          </button>
+          <button
+            type="button"
+            className="btn btn-dark btn-sm"
+            onClick={() => openPrintableBadges(badges, barcodeMap)}
+            disabled={Object.keys(barcodeMap).length === 0}
+          >
+            <Printer size={15} aria-hidden="true" />
+            พิมพ์บัตรทั้งหมด (A4)
+          </button>
+        </div>
       </div>
 
       <div

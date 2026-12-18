@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
+  Barcode,
   CheckCircle2,
   Clock,
   Cpu,
@@ -72,6 +74,29 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | VerificationStatus>('all');
   const [viewMode, setViewMode] = useState<'bento' | 'list'>('list');
+
+  // Instant verified team badge viewer (opened when clicking "บัตรประจำตัวทีม" or via #teams?badge=CE70-001)
+  const [selectedBadgeTeam, setSelectedBadgeTeam] = useState<RegisteredTeam | null>(null);
+
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (qIdx === -1 || teams.length === 0) return;
+    const params = new URLSearchParams(hash.slice(qIdx + 1));
+    const badgeCodeParam = (params.get('badge') || '').trim().toUpperCase();
+    if (!badgeCodeParam) return;
+    const found = teams.find(
+      (t) => t.teamCode.toUpperCase() === badgeCodeParam && t.status === 'verified'
+    );
+    if (found) {
+      setSelectedBadgeTeam(found);
+    }
+  }, [teams]);
+
+  const openVerifiedTeamBadges = (team: RegisteredTeam) => {
+    setSelectedBadgeTeam(team);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Late badge download panel state
   const [showBadgePanel, setShowBadgePanel] = useState(false);
@@ -200,6 +225,59 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
   const verifiedCount = teams.filter((t) => t.status === 'verified').length;
   const pendingCount = teams.filter((t) => t.status === 'pending').length;
   const uniqueProvinces = new Set(teams.map((t) => t.province.trim()).filter(Boolean)).size;
+
+  // Dedicated full-view page for a verified team's ID Badges
+  if (selectedBadgeTeam) {
+    const membersForBadge =
+      selectedBadgeTeam.badgeMembers && selectedBadgeTeam.badgeMembers.length > 0
+        ? selectedBadgeTeam.badgeMembers
+        : Array.from({ length: selectedBadgeTeam.memberCount || 2 }, (_, idx) => ({
+            fullName: `สมาชิกคนที่ ${idx + 1} (${selectedBadgeTeam.teamName})`,
+            age: '',
+            grade: '',
+            emergencyPhone: '',
+            medicalNote: '',
+          }));
+
+    return (
+      <div>
+        <div style={{ marginBlockEnd: '1.25rem' }}>
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => {
+              setSelectedBadgeTeam(null);
+              if (window.location.hash.includes('?')) {
+                window.location.hash = 'teams';
+              }
+            }}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            กลับไปหน้าทำเนียบทีม
+          </button>
+        </div>
+
+        <EditorialPageHeader
+          indexCode={selectedBadgeTeam.teamCode}
+          eyebrow="OFFICIAL BARCODE ID BADGES"
+          title={`บัตรประจำตัวทีม ${selectedBadgeTeam.teamName}`}
+          subtitle={`${selectedBadgeTeam.school} · ${selectedBadgeTeam.province} — แยกบัตรนักเรียน/นักศึกษา (สีขาว) และอาจารย์ผู้ควบคุมทีม (สีดำ) พร้อมยิงบาร์โค้ดเช็คชื่อหน้างาน`}
+        />
+
+        <div className="bento-card" style={{ padding: '1.5rem' }}>
+          <PersonBadgeDeck
+            teamCode={selectedBadgeTeam.teamCode}
+            teamName={selectedBadgeTeam.teamName}
+            school={selectedBadgeTeam.school}
+            province={selectedBadgeTeam.province}
+            robotName={selectedBadgeTeam.robotName}
+            mentorName={selectedBadgeTeam.mentorName}
+            members={membersForBadge}
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -618,6 +696,16 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
               </div>
               <div className="team-row-status" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 {renderStatusPill(t.status)}
+                {t.status === 'verified' && (
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    onClick={() => openVerifiedTeamBadges(t)}
+                  >
+                    <Barcode size={14} aria-hidden="true" />
+                    บัตรประจำตัวทีม
+                  </button>
+                )}
                 {t.status === 'revision' && (
                   <button
                     type="button"
@@ -685,6 +773,17 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                   <div style={{ fontSize: '0.78rem', color: 'var(--status-warn)', fontWeight: 500 }}>
                     หมายเหตุ: {t.statusNote}
                   </div>
+                )}
+                {t.status === 'verified' && (
+                  <button
+                    type="button"
+                    className="btn btn-dark btn-sm"
+                    style={{ alignSelf: 'flex-start', marginTop: 4 }}
+                    onClick={() => openVerifiedTeamBadges(t)}
+                  >
+                    <Barcode size={14} aria-hidden="true" />
+                    บัตรประจำตัวทีม
+                  </button>
                 )}
                 {t.status === 'revision' && (
                   <button

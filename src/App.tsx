@@ -32,7 +32,7 @@ import { AdminPage } from './pages/AdminPage';
 import { GOOGLE_DOC_URL, GOOGLE_FORM_SHORT_URL } from './data/rulesData';
 
 function pageFromHash(): PageId {
-  const h = window.location.hash.replace('#', '').trim() as PageId;
+  const h = window.location.hash.replace('#', '').split('?')[0].trim() as PageId;
   if (['home', 'rules', 'register', 'teams', 'scoreboard', 'admin'].includes(h)) {
     return h;
   }
