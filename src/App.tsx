@@ -349,7 +349,7 @@ export const App: React.FC = () => {
                 สาขาวิชาคอมพิวเตอร์ศึกษา คณะครุศาสตร์ มหาวิทยาลัยนครพนม
               </div>
               <div style={{ color: 'var(--text-muted)' }}>
-                Open House 13 มกราคม 2570 • Mission-Based Robotics Competition
+                Open House 18 มกราคม 2570 • Mission-Based Robotics Competition
               </div>
             </div>
           </div>

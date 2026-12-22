@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 import { Download, Printer, ShieldCheck, User } from 'lucide-react';
 import { PersonBadge, TeamMemberInput } from '../types';
+import { escapeHtml, isSafeDataImageUrl, openSafePrintWindow } from '../utils/security';
 
 interface PersonBadgeDeckProps {
   teamCode: string;
@@ -214,7 +215,7 @@ async function downloadBadgePng(badge: PersonBadge, barcodeDataUrl: string) {
 
   ctx.fillStyle = isMentor ? 'rgba(255,255,255,0.68)' : '#475569';
   ctx.font = '500 22px -apple-system, sans-serif';
-  ctx.fillText('วันพุธที่ 13 มกราคม พ.ศ. 2570 • คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 1152);
+  ctx.fillText('วันจันทร์ที่ 18 มกราคม พ.ศ. 2570 • คณะครุศาสตร์ มหาวิทยาลัยนครพนม', 450, 1152);
 
   const link = document.createElement('a');
   const roleTag = isMentor ? 'MENTOR_BLACK' : 'STUDENT_WHITE';
@@ -223,22 +224,12 @@ async function downloadBadgePng(badge: PersonBadge, barcodeDataUrl: string) {
   link.click();
 }
 
-function escapeHtml(str: string): string {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function openPrintableBadges(badges: PersonBadge[], barcodeMap: Record<string, string>) {
-  const win = window.open('', '_blank', 'width=1024,height=780');
-  if (!win) return;
-
   const cardsHtml = badges
     .map((b) => {
       const isMentor = b.role === 'mentor';
-      const barUrl = barcodeMap[b.badgeCode] || '';
+      const rawBarUrl = barcodeMap[b.badgeCode] || '';
+      const barUrl = isSafeDataImageUrl(rawBarUrl) ? rawBarUrl : '';
       return `
         <div class="badge ${isMentor ? 'badge-mentor' : 'badge-student'}">
           <div class="accent"></div>
@@ -255,13 +246,13 @@ function openPrintableBadges(badges: PersonBadge[], barcodeMap: Record<string, s
           <div class="barcode-wrap">
             ${barUrl ? `<img src="${barUrl}" alt="${escapeHtml(b.badgeCode)}" />` : ''}
           </div>
-          <div class="foot">ยิงบาร์โค้ดเช็คชื่อรายงานตัว • 13 ม.ค. 2570</div>
+          <div class="foot">ยิงบาร์โค้ดเช็คชื่อรายงานตัว • 18 ม.ค. 2570</div>
         </div>
       `;
     })
     .join('');
 
-  win.document.write(`<!doctype html>
+  openSafePrintWindow(`<!doctype html>
   <html lang="th">
   <head>
     <meta charset="utf-8" />
@@ -314,12 +305,11 @@ function openPrintableBadges(badges: PersonBadge[], barcodeMap: Record<string, s
   <body>
     <div class="toolbar">
       <div><strong>ชุดบัตรประจำตัวบาร์โค้ดทีม ${escapeHtml(badges[0]?.teamCode || '')}</strong> (นักเรียน/นักศึกษาสีขาว • อาจารย์สีดำ)</div>
-      <button onclick="window.print()">พิมพ์บัตรทั้งหมด (A4)</button>
+      <button type="button" data-print-trigger>พิมพ์บัตรทั้งหมด (A4)</button>
     </div>
     <div class="grid">${cardsHtml}</div>
   </body>
-  </html>`);
-  win.document.close();
+  </html>`, 1024, 780);
 }
 
 export const PersonBadgeDeck: React.FC<PersonBadgeDeckProps> = (props) => {

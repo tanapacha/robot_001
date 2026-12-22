@@ -64,8 +64,10 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
     contactPhone: '',
     matchRef: '',
     detail: '',
+    _hp: '',
   });
   const [appealSuccessId, setAppealSuccessId] = useState('');
+  const [appealError, setAppealError] = useState('');
   const [isSubmittingAppeal, setIsSubmittingAppeal] = useState(false);
 
   // Auto-refresh scoreboard every 10 seconds when Live Auto-Sync or Projector Mode is active
@@ -217,18 +219,22 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
 
   const openAppealModal = () => {
     setAppealSuccessId('');
+    setAppealError('');
     appealDialogRef.current?.showModal();
   };
 
   const handleAppealSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!appealForm.teamName.trim() || !appealForm.detail.trim()) return;
+    setAppealError('');
     setIsSubmittingAppeal(true);
     const res = await submitMatchAppeal(appealForm);
     setIsSubmittingAppeal(false);
     if (res.ok) {
       setAppealSuccessId(res.appealId);
-      setAppealForm({ teamCode: '', teamName: '', contactPhone: '', matchRef: '', detail: '' });
+      setAppealForm({ teamCode: '', teamName: '', contactPhone: '', matchRef: '', detail: '', _hp: '' });
+    } else {
+      setAppealError(res.error || 'ไม่สามารถส่งคำร้องได้ กรุณาลองใหม่อีกครั้ง');
     }
   };
 
@@ -845,9 +851,47 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
             </div>
           ) : (
             <form onSubmit={handleAppealSubmit}>
+              {/* Honeypot anti-bot field */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  left: '-9999px',
+                  width: '1px',
+                  height: '1px',
+                  overflow: 'hidden',
+                }}
+              >
+                <label htmlFor="ap-website-hp">Website</label>
+                <input
+                  id="ap-website-hp"
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  value={appealForm._hp}
+                  onChange={(e) => setAppealForm({ ...appealForm, _hp: e.target.value })}
+                />
+              </div>
               <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', marginBlockEnd: '1rem' }}>
                 หมายเหตุตามกติกาข้อ 1.5: ผลการแข่งขันที่ลงนามรับรองกับเจ้าหน้าที่แล้วจะไม่สามารถโต้แย้งได้
               </p>
+              {appealError && (
+                <div
+                  role="alert"
+                  style={{
+                    marginBlockEnd: '0.9rem',
+                    padding: '0.65rem 0.9rem',
+                    borderRadius: 10,
+                    background: 'var(--status-danger-bg)',
+                    color: 'var(--status-danger)',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                  }}
+                >
+                  {appealError}
+                </div>
+              )}
               <div className="form-grid-2">
                 <div className="field-group">
                   <label htmlFor="ap-code" className="field-label">รหัสทีม</label>
@@ -856,6 +900,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                     type="text"
                     className="text-input"
                     placeholder="เช่น CE70-001"
+                    maxLength={40}
                     value={appealForm.teamCode}
                     onChange={(e) => setAppealForm({ ...appealForm, teamCode: e.target.value })}
                   />
@@ -868,6 +913,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                     id="ap-name"
                     type="text"
                     className="text-input"
+                    maxLength={100}
                     required
                     value={appealForm.teamName}
                     onChange={(e) => setAppealForm({ ...appealForm, teamName: e.target.value })}
@@ -883,6 +929,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                     id="ap-phone"
                     type="tel"
                     className="text-input"
+                    maxLength={30}
                     required
                     value={appealForm.contactPhone}
                     onChange={(e) => setAppealForm({ ...appealForm, contactPhone: e.target.value })}
@@ -897,6 +944,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                     type="text"
                     className="text-input"
                     placeholder="เช่น รอบที่ 1 สนาม A"
+                    maxLength={100}
                     required
                     value={appealForm.matchRef}
                     onChange={(e) => setAppealForm({ ...appealForm, matchRef: e.target.value })}
@@ -910,6 +958,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                 <textarea
                   id="ap-detail"
                   className="textarea-input"
+                  maxLength={1500}
                   required
                   value={appealForm.detail}
                   onChange={(e) => setAppealForm({ ...appealForm, detail: e.target.value })}

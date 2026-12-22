@@ -24,6 +24,7 @@ import {
   isRegistrationOpenNow,
   registerTeamSubmission,
 } from '../services/competitionService';
+import { validateUploadFile } from '../utils/security';
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
 import { TeamPassTicket } from '../components/TeamPassTicket';
@@ -81,7 +82,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   const [uploadLater, setUploadLater] = useState<boolean>(false);
   const [form, setForm] = useState<RegistrationPayload>(() => {
     try {
-      const saved = localStorage.getItem(DRAFT_STORAGE_KEY);
+      // Remove any legacy draft stored in persistent localStorage to protect student PII on shared PCs
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+      const saved = sessionStorage.getItem(DRAFT_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<RegistrationPayload>;
         return {
@@ -89,6 +92,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
           ...parsed,
           attachmentMode: 'upload',
           uploadedFiles: [],
+          _hp: '',
         };
       }
     } catch {
@@ -97,6 +101,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     return {
       ...INITIAL_FORM,
       attachmentMode: 'upload',
+      _hp: '',
     };
   });
 
@@ -116,8 +121,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
   useEffect(() => {
     try {
-      const { uploadedFiles: _omit, ...lightDraft } = form;
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(lightDraft));
+      const { uploadedFiles: _omit, _hp: _omitHp, ...lightDraft } = form;
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(lightDraft));
     } catch {
       // ignore
     }
@@ -223,18 +228,23 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     clearFieldError('uploadedFiles');
 
     const converted: UploadedFilePayload[] = [];
+    let runningCount = (form.uploadedFiles || []).length;
+    let runningBytes = (form.uploadedFiles || []).reduce((acc, f) => acc + (f.size || 0), 0);
     for (const file of files) {
-      if (file.size > 8 * 1024 * 1024) {
+      const check = await validateUploadFile(file, runningCount, runningBytes);
+      if (!check.ok) {
         setErrors((prev) => ({
           ...prev,
-          uploadedFiles: `ไฟล์ ${file.name} มีขนาดเกิน 8MB กรุณาย่อไฟล์หรือใช้ลิงก์ Google Drive`,
+          uploadedFiles: check.error,
         }));
         continue;
       }
       const base64 = await fileToBase64(file);
+      runningCount += 1;
+      runningBytes += file.size;
       converted.push({
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
+        name: check.safeName,
+        mimeType: check.verifiedMime,
         size: file.size,
         base64,
         category,
@@ -274,6 +284,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       return;
     }
 
+    sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     localStorage.removeItem(DRAFT_STORAGE_KEY);
     setReceipt({
       teamCode: res.teamCode,
@@ -292,7 +303,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       <div className="bento-card" style={{ textAlign: 'center', padding: '3.5rem 1.5rem' }}>
         <h1 className="page-title">ขณะนี้ปิดรับสมัครแล้ว</h1>
         <p style={{ color: 'var(--text-muted)', marginBlock: '0.75rem 1.5rem' }}>
-          ปิดรับสมัครเมื่อวันที่ 10 มกราคม 2570 เวลา 23:59 น. — ตรวจสอบรายชื่อทีม รับบัตรบาร์โค้ด และผลคะแนนสดได้ที่เมนูด้านบน
+          ปิดรับสมัครเมื่อวันที่ 15 มกราคม 2570 เวลา 23:59 น. — ตรวจสอบรายชื่อทีม รับบัตรบาร์โค้ด และผลคะแนนสดได้ที่เมนูด้านบน
         </p>
         <button type="button" className="btn btn-primary" onClick={() => onNavigate('teams')}>
           ดูรายชื่อทีมผู้สมัคร
@@ -443,6 +454,28 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
       <div className="register-layout">
       <form onSubmit={handleSubmit} noValidate>
+        {/* Honeypot anti-bot field (hidden from real users) */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: '-9999px',
+            width: '1px',
+            height: '1px',
+            overflow: 'hidden',
+          }}
+        >
+          <label htmlFor="reg-website-hp">Website</label>
+          <input
+            id="reg-website-hp"
+            type="text"
+            name="website"
+            tabIndex={-1}
+            autoComplete="off"
+            value={form._hp || ''}
+            onChange={(e) => setForm({ ...form, _hp: e.target.value })}
+          />
+        </div>
         {/* STEP 0 */}
         <div hidden={step !== 0}>
           <div className="form-surface">

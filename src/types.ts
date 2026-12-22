@@ -35,6 +35,7 @@ export interface RegistrationPayload {
   driveFolderUrl: string;
   uploadedFiles?: UploadedFilePayload[];
   consents: [boolean, boolean, boolean];
+  _hp?: string;
 }
 
 export type VerificationStatus = 'verified' | 'pending' | 'revision';
@@ -63,7 +64,7 @@ export interface RegisteredTeam {
   members?: TeamMemberInput[];
 }
 
-export type BadgeRole = 'student' | 'mentor';
+export type BadgeRole = 'student' | 'mentor' | 'staff';
 
 export interface PersonBadge {
   badgeCode: string; // e.g. CE70-001-S1 or CE70-001-T1
@@ -90,18 +91,26 @@ export interface CheckInRecord {
 
 export interface StaffMember {
   staffCode: string;
+  username?: string;
   fullName: string;
   roleTitle: string;
   phone?: string;
   hasPasscode?: boolean;
+  accessRole?: 'admin' | 'staff';
   createdAt?: string;
 }
 
 export interface StaffSession {
   adminKey: string;
   staffCode: string;
+  username?: string;
   fullName: string;
   roleTitle: string;
+  isAdmin: boolean;
+  canCheckIn: boolean;
+  loginAt?: number;
+  expiresAt?: number;
+  lastActiveAt?: number;
 }
 
 export interface LeagueMatch {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -40,16 +40,19 @@ import {
   exportScoresToCsv,
   exportTeamsToCsv,
   getStaffSession,
+  logoutStaffSession,
   openPrintableTeamSheet,
   saveArenaStateAdmin,
   saveConfigAdmin,
   saveStaffSession,
   testBackendConnection,
+  touchStaffSession,
   updateAppealStatusAdmin,
   updateMissionRecordAdmin,
   updateTeamAdmin,
   verifyAdminPasscode,
 } from '../services/competitionService';
+import { isAllowedScriptUrl, isSafeDriveUrl } from '../utils/security';
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
@@ -98,6 +101,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [activeTab, setActiveTab] = useState<AdminTab>('teams');
   const [toastMsg, setToastMsg] = useState('');
+
+  const isAdmin = Boolean(session?.isAdmin);
+
+  // Automatic idle & max-TTL session guard (30 min idle / 4 hr absolute)
+  useEffect(() => {
+    if (!unlocked) return;
+    const onActivity = () => {
+      if (!touchStaffSession()) {
+        void logoutStaffSession(adminKey, session?.staffCode);
+        setSession(null);
+        setUnlocked(false);
+        setAdminKey('');
+        setAuthError('เซสชันหมดอายุเพื่อความปลอดภัย กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      }
+    };
+    const interval = window.setInterval(() => {
+      if (!getStaffSession()) {
+        void logoutStaffSession(adminKey, session?.staffCode);
+        setSession(null);
+        setUnlocked(false);
+        setAdminKey('');
+        setAuthError('เซสชันหมดอายุอัตโนมัติ (ไม่มีการใช้งานเกิน 30 นาที) กรุณาเข้าสู่ระบบใหม่');
+      }
+    }, 30000);
+    window.addEventListener('pointerdown', onActivity, { passive: true });
+    window.addEventListener('keydown', onActivity, { passive: true });
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+    };
+  }, [unlocked]);
 
   const [teamQuery, setTeamQuery] = useState('');
   const [teamStatusFilter, setTeamStatusFilter] = useState<'all' | VerificationStatus>('all');
@@ -228,25 +263,34 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const res = await verifyAdminPasscode(adminKey.trim(), staffCodeInput.trim());
     setIsLoggingIn(false);
     if (!res.ok) {
-      setAuthError('รหัสสตาฟหรือรหัสผ่านไม่ถูกต้อง (รหัสกลาง: CENPU2570)');
+      setAuthError(res.error || 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');
       return;
     }
+    const adminFlag = Boolean(res.isAdmin);
+    // เก็บเฉพาะ Signed HMAC Session Token ในเบราว์เซอร์ (ไม่เก็บรหัสผ่านจริงเมื่อเซิร์ฟเวอร์ออก Token ให้)
+    const sessionCredential = res.sessionToken || adminKey.trim();
     const newSession: StaffSession = {
-      adminKey: adminKey.trim(),
+      adminKey: sessionCredential,
       staffCode: res.staffCode || 'ADMIN',
+      username: res.username || staffCodeInput.trim().toLowerCase(),
       fullName: res.fullName || 'ผู้ดูแลระบบหลัก',
       roleTitle: res.roleTitle || 'Head Organizer',
+      isAdmin: adminFlag,
+      canCheckIn: adminFlag,
+      expiresAt: res.expiresAt,
     };
     saveStaffSession(newSession);
+    setAdminKey(sessionCredential);
     setSession(newSession);
     setUnlocked(true);
+    setActiveTab(adminFlag ? 'checkin' : 'teams');
     setEditableMatches(leagueMatches);
     setEditableKnockout(knockoutSlots);
-    onRefreshAll(adminKey.trim());
+    onRefreshAll(sessionCredential);
   };
 
   const handleLogout = () => {
-    clearStaffSession();
+    void logoutStaffSession(adminKey, session?.staffCode);
     setSession(null);
     setUnlocked(false);
     setAdminKey('');
@@ -255,14 +299,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    const synced = await saveConfigAdmin(adminKey, draftConfig);
+    if (draftConfig.scriptUrl.trim() && !isAllowedScriptUrl(draftConfig.scriptUrl)) {
+      notify('URL ไม่ปลอดภัย — อนุญาตเฉพาะ https://script.google.com/macros/s/.../exec เท่านั้น');
+      return;
+    }
+    const res = await saveConfigAdmin(adminKey, draftConfig);
+    if (!res.ok) {
+      notify(res.error || 'บันทึกการตั้งค่าไม่สำเร็จ');
+      return;
+    }
     onConfigChange(draftConfig);
     onRefreshAll(adminKey);
-    notify(
-      synced
-        ? 'บันทึกการตั้งค่าลง Google Sheets เรียบร้อยแล้ว (มีผลกับผู้เข้าชมทุกคนทันที)'
-        : 'บันทึกการตั้งค่าในเครื่องแล้ว'
-    );
+    notify('บันทึกการตั้งค่าลง Google Sheets เรียบร้อยแล้ว (มีผลกับผู้เข้าชมทุกคนทันที)');
   };
 
   const handleStatusUpdate = async (
@@ -417,21 +465,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           <form onSubmit={handleLogin}>
             <div className="field-group">
               <label htmlFor="admin-staffCode" className="field-label">
-                รหัสสตาฟ (ไม่บังคับ — เว้นว่างได้หากใช้รหัสกลาง)
+                ชื่อผู้ใช้ (Username)
               </label>
               <input
                 id="admin-staffCode"
                 type="text"
                 className="text-input mono"
-                placeholder="เช่น STF-001 (หรือเว้นว่าง)"
+                placeholder="กรอกชื่อผู้ใช้"
                 value={staffCodeInput}
                 onChange={(e) => setStaffCodeInput(e.target.value)}
+                autoComplete="username"
+                required
               />
             </div>
 
             <div className="field-group">
               <label htmlFor="admin-passcode" className="field-label">
-                รหัสผ่านสตาฟ (Passcode)
+                รหัสผ่าน (Password)
               </label>
               <input
                 id="admin-passcode"
@@ -440,19 +490,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 placeholder="กรอกรหัสผ่าน"
                 value={adminKey}
                 onChange={(e) => setAdminKey(e.target.value)}
+                autoComplete="current-password"
                 required
               />
-              <span className="field-hint">
-                รหัสกลางเริ่มต้น: <code className="mono">CENPU2570</code>
-              </span>
               {authError && (
                 <span className="field-error" role="alert">
                   {authError}
                 </span>
               )}
             </div>
-            <button type="submit" className="btn btn-dark" style={{ width: '100%' }} disabled={isLoggingIn}>
-              {isLoggingIn ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบสตาฟ'}
+            <button type="submit" className="btn btn-dark" style={{ width: '100%', minBlockSize: '2.9rem' }} disabled={isLoggingIn}>
+              {isLoggingIn ? 'กำลังตรวจสอบสิทธิ์...' : 'เข้าสู่ระบบ'}
             </button>
           </form>
         </div>
@@ -468,8 +516,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         title="จัดการการแข่งขันและผลคะแนน"
         subtitle={
           session
-            ? `เข้าสู่ระบบในฐานะ: ${session.fullName} (${session.roleTitle}) • ตรวจเอกสาร เช็คชื่อบาร์โค้ด ออกบัตรสตาฟ และกรอกคะแนนสด`
-            : 'อนุมัติสถานะเอกสารทีม เช็คชื่อบาร์โค้ด ออกบัตรสตาฟ และกรอกคะแนนสด'
+            ? isAdmin
+              ? `แอดมิน: ${session.fullName} (@${session.username || session.staffCode}) • สิทธิ์พิเศษเช็คชื่อ & ยิงบาร์โค้ดทุกคน + จัดการระบบเต็มรูปแบบ`
+              : `ทีมงาน: ${session.fullName} (@${session.username || session.staffCode}) • ${session.roleTitle}`
+            : 'อนุมัติสถานะเอกสารทีม ออกบัตรสตาฟ และกรอกคะแนนสด'
         }
         actions={
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
@@ -493,6 +543,76 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           </div>
         }
       />
+
+      {/* Staff Identity & Session Status Bar */}
+      {session && (
+        <div
+          className="bento-card"
+          style={{
+            padding: '0.95rem 1.25rem',
+            marginBlockEnd: '1.15rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '0.75rem',
+            background: isAdmin
+              ? 'linear-gradient(135deg, rgba(185,28,28,0.08), rgba(245,199,107,0.08))'
+              : 'var(--lg-glass-recessed)',
+            borderColor: isAdmin ? 'rgba(215,25,32,0.28)' : 'var(--lg-border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                width: 42,
+                height: 42,
+                borderRadius: 14,
+                background: isAdmin ? 'var(--brand-red)' : '#111318',
+                color: '#ffffff',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '0.95rem',
+                flexShrink: 0,
+              }}
+            >
+              <Shield size={19} aria-hidden="true" />
+            </div>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <strong style={{ fontSize: '0.98rem' }}>{session.fullName}</strong>
+                <span
+                  className="mono"
+                  style={{
+                    fontSize: '0.7rem',
+                    fontWeight: 800,
+                    padding: '0.18rem 0.6rem',
+                    borderRadius: '999px',
+                    background: isAdmin ? 'var(--brand-red)' : 'rgba(17,19,24,0.08)',
+                    color: isAdmin ? '#ffffff' : 'var(--text-secondary)',
+                  }}
+                >
+                  {isAdmin ? 'ADMIN • FULL ACCESS' : 'STAFF'}
+                </span>
+              </div>
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 2 }}>
+                <span className="mono">@{session.username || session.staffCode}</span> • {session.roleTitle}
+                {isAdmin && ' • มีสิทธิ์เช็คชื่อและยิงบาร์โค้ดสำหรับทุกคน'}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="chip mono" style={{ fontSize: '0.74rem' }}>
+              🔒 HMAC Token • Auto-Lock 30m
+            </span>
+            <span className="chip mono" style={{ fontSize: '0.74rem' }}>
+              {dataSource === 'apps_script' ? '● ออนไลน์ Google Sheets' : '● โหมดในเครื่อง'}
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* Executive Overview Metric Ribbon */}
       <div className="porcelain-metric-ribbon" style={{ marginBlockEnd: '1.5rem' }} role="region" aria-label="สรุปข้อมูลหลังบ้าน">
@@ -539,13 +659,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             setActiveTab(next);
           }}
           options={[
+            ...(isAdmin
+              ? [
+                  {
+                    id: 'checkin' as AdminTab,
+                    label: `เช็คชื่อ & บาร์โค้ด (${checkIns.length})`,
+                    icon: <QrCode size={15} aria-hidden="true" />,
+                  },
+                ]
+              : []),
             { id: 'teams', label: `รายชื่อทีม (${teams.length})`, icon: <Users size={15} aria-hidden="true" /> },
-            { id: 'checkin', label: `เช็คชื่อ (${checkIns.length})`, icon: <QrCode size={15} aria-hidden="true" /> },
-            { id: 'staff', label: `สตาฟ & บัตร (${staffMembers.length})`, icon: <Shield size={15} aria-hidden="true" /> },
+            { id: 'staff', label: `ทีมงาน & บัตร (${staffMembers.length})`, icon: <Shield size={15} aria-hidden="true" /> },
             { id: 'drive', label: `คลัง Drive (${schoolGroups.length} รร.)`, icon: <FolderOpen size={15} aria-hidden="true" /> },
             { id: 'scores', label: 'กรอกคะแนนสด', icon: <Trophy size={15} aria-hidden="true" /> },
             { id: 'appeals', label: `อุทธรณ์ (${appeals.length})` },
-            { id: 'setup', label: 'เชื่อมระบบ', icon: <Settings size={15} aria-hidden="true" /> },
+            ...(isAdmin
+              ? [{ id: 'setup' as AdminTab, label: 'เชื่อมระบบ', icon: <Settings size={15} aria-hidden="true" /> }]
+              : []),
           ]}
         />
       </div>
@@ -627,7 +757,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     )}
                   </td>
                   <td>
-                    {t.driveFolderUrl && /^https?:\/\//i.test(t.driveFolderUrl) ? (
+                    {isSafeDriveUrl(t.driveFolderUrl) ? (
                       <a href={t.driveFolderUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm">
                         <ExternalLink size={14} aria-hidden="true" /> เปิด Drive
                       </a>
@@ -705,15 +835,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </div>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      style={{ color: 'var(--status-danger)' }}
-                      title={`ลบทีม ${t.teamCode}`}
-                      onClick={() => handleDeleteTeam(t)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                    </button>
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        style={{ color: 'var(--status-danger)' }}
+                        title={`ลบทีม ${t.teamCode}`}
+                        onClick={() => handleDeleteTeam(t)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>—</span>
+                    )}
                   </td>
                 </tr>
                 );
@@ -723,12 +857,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         </div>
       </div>
 
-      {/* TAB 1.5: QR CHECK-IN SCANNER */}
+      {/* TAB 1.5: QR CHECK-IN SCANNER (ADMIN EXCLUSIVE) */}
       <div hidden={activeTab !== 'checkin'}>
-        {activeTab === 'checkin' && (
+        {activeTab === 'checkin' && isAdmin && (
           <QrCheckInScanner
             adminKey={adminKey}
             checkIns={checkIns}
+            teams={teams}
+            staffMembers={staffMembers}
             onCheckedIn={() => onRefreshAll(adminKey)}
           />
         )}
@@ -739,6 +875,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         {activeTab === 'staff' && (
           <StaffBadgeDeck
             adminKey={adminKey}
+            isAdmin={isAdmin}
             staffMembers={staffMembers}
             onRefresh={() => onRefreshAll(adminKey)}
             onNotify={notify}
@@ -760,7 +897,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               onChange={(e) => setDriveQuery(e.target.value)}
             />
           </div>
-          {effectiveRootDriveUrl ? (
+          {isSafeDriveUrl(effectiveRootDriveUrl) ? (
             <a href={effectiveRootDriveUrl} target="_blank" rel="noopener noreferrer" className="btn btn-primary btn-sm">
               <FolderOpen size={15} aria-hidden="true" /> เปิดโฟลเดอร์ Google Drive หลักทั้งหมด
             </a>
@@ -822,7 +959,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             โค้ช: {t.mentorName} • หุ่นยนต์: {t.robotName}
                           </div>
                         </div>
-                        {t.driveFolderUrl && /^https?:\/\//i.test(t.driveFolderUrl) ? (
+                        {isSafeDriveUrl(t.driveFolderUrl) ? (
                           <a href={t.driveFolderUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-sm" style={{ flexShrink: 0 }}>
                             <ExternalLink size={13} aria-hidden="true" /> เปิดไฟล์
                           </a>
@@ -1060,7 +1197,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
           </div>
 
-          {/* Broadcast Schedule & Scoreboard Update Email */}
+          {/* Broadcast Schedule & Scoreboard Update Email (Admin Only) */}
+          {isAdmin && (
           <form className="bento-card" onSubmit={handleBroadcastSchedule}>
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1rem' }}>
               <div>
@@ -1129,6 +1267,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               {isBroadcasting ? 'กำลังส่งอีเมลแจ้งทุกทีม...' : `ส่งอีเมลแจ้งเตือนทั้ง ${teams.length} ทีม`}
             </button>
           </form>
+          )}
         </div>
       </div>
 

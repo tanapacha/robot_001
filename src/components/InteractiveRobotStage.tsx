@@ -103,7 +103,7 @@ export const InteractiveRobotStage: React.FC<InteractiveRobotStageProps> = ({
             style={{ insetBlockStart: '1rem', insetInlineStart: '1rem' }}
           >
             <span className="pulse-dot" aria-hidden="true" />
-            {registrationOpen ? 'เปิดรับสมัคร • ปิด 10 ม.ค. 2570' : 'ปิดรับสมัครแล้ว'}
+            {registrationOpen ? 'เปิดรับสมัคร • ปิด 15 ม.ค. 2570' : 'ปิดรับสมัครแล้ว'}
           </span>
 
           <span

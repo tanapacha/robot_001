@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { PageId, RegisteredTeam, TeamMemberInput, UploadedFilePayload, VerificationStatus } from '../types';
 import { fetchTeamBadgesByCode, fileToBase64, uploadTeamDocuments } from '../services/competitionService';
+import { validateUploadFile } from '../utils/security';
 import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
@@ -166,18 +167,23 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
     if (!files.length) return;
     setUploadResult(null);
     const converted: UploadedFilePayload[] = [];
+    let runningCount = uploadFiles.length;
+    let runningBytes = uploadFiles.reduce((acc, f) => acc + (f.size || 0), 0);
     for (const file of files) {
-      if (file.size > 8 * 1024 * 1024) {
+      const check = await validateUploadFile(file, runningCount, runningBytes);
+      if (!check.ok) {
         setUploadResult({
           ok: false,
-          message: `ไฟล์ ${file.name} มีขนาดเกิน 8MB กรุณาย่อไฟล์ก่อนอัปโหลด`,
+          message: check.error,
         });
         continue;
       }
       const base64 = await fileToBase64(file);
+      runningCount += 1;
+      runningBytes += file.size;
       converted.push({
-        name: file.name,
-        mimeType: file.type || 'application/octet-stream',
+        name: check.safeName,
+        mimeType: check.verifiedMime,
         size: file.size,
         base64,
         category,

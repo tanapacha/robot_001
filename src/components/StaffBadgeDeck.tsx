@@ -1,11 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import JsBarcode from 'jsbarcode';
-import { Download, Plus, Printer, Shield, Trash2 } from 'lucide-react';
+import {
+  CreditCard,
+  Download,
+  Plus,
+  Printer,
+  Search,
+  Shield,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
 import { StaffMember } from '../types';
 import { addStaffMemberAdmin, deleteStaffMemberAdmin } from '../services/competitionService';
+import { escapeHtml, isSafeDataImageUrl, openSafePrintWindow } from '../utils/security';
 
 interface StaffBadgeDeckProps {
   adminKey: string;
+  isAdmin?: boolean;
   staffMembers: StaffMember[];
   onRefresh: () => void;
   onNotify: (msg: string) => void;
@@ -225,7 +238,7 @@ async function downloadStaffBadgePng(
 
   ctx.fillStyle = isLight ? '#111318' : '#ffffff';
   ctx.font = '700 26px -apple-system, sans-serif';
-  ctx.fillText('13 มกราคม 2570', contentX, specY + 86);
+  ctx.fillText('18 มกราคม 2570', contentX, specY + 86);
   ctx.fillStyle = theme === 'crimson_gold' ? '#fde68a' : '#dc2626';
   ctx.fillText('ARENA + HQ (ALL ACCESS)', contentX + 320, specY + 86);
 
@@ -272,25 +285,15 @@ async function downloadStaffBadgePng(
   link.click();
 }
 
-function escapeHtml(str: string): string {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 function openPrintableStaffBadges(
   staffList: StaffMember[],
   barcodeMap: Record<string, string>,
   theme: StaffBadgeTheme
 ) {
-  const win = window.open('', '_blank', 'width=1024,height=780');
-  if (!win) return;
-
   const cardsHtml = staffList
     .map((s) => {
-      const barUrl = barcodeMap[s.staffCode] || '';
+      const rawBarUrl = barcodeMap[s.staffCode] || '';
+      const barUrl = isSafeDataImageUrl(rawBarUrl) ? rawBarUrl : '';
       if (theme === 'crimson_gold') {
         return `
           <div class="badge badge-crimson">
@@ -305,7 +308,7 @@ function openPrintableStaffBadges(
               <div class="name">${escapeHtml(s.fullName)}</div>
               <div class="role-gold">${escapeHtml(s.roleTitle)}</div>
               <div class="spec-grid">
-                <div><small>วันแข่งขัน</small><strong>13 ม.ค. 2570</strong></div>
+                <div><small>วันแข่งขัน</small><strong>18 ม.ค. 2570</strong></div>
                 <div><small>โซนปฏิบัติงาน</small><strong style="color:#fde68a">ARENA + HQ</strong></div>
               </div>
               <div class="barcode-wrap gold-border">${barUrl ? `<img src="${barUrl}" alt="${escapeHtml(s.staffCode)}" />` : ''}</div>
@@ -349,7 +352,7 @@ function openPrintableStaffBadges(
             <div class="role-chip">${escapeHtml(s.roleTitle)}</div>
             <div class="spec-grid light-spec">
               <div><small>หน่วยงาน</small><strong>คณะครุศาสตร์ มนพ.</strong></div>
-              <div><small>วันที่</small><strong>13 ม.ค. 2570</strong></div>
+              <div><small>วันที่</small><strong>18 ม.ค. 2570</strong></div>
             </div>
             <div class="barcode-wrap light-border">${barUrl ? `<img src="${barUrl}" alt="${escapeHtml(s.staffCode)}" />` : ''}</div>
           </div>
@@ -357,7 +360,7 @@ function openPrintableStaffBadges(
     })
     .join('');
 
-  win.document.write(`<!doctype html>
+  openSafePrintWindow(`<!doctype html>
   <html lang="th">
   <head>
     <meta charset="utf-8" />
@@ -413,28 +416,54 @@ function openPrintableStaffBadges(
   <body>
     <div class="toolbar">
       <div><strong>ชุดบัตรประจำตัวสตาฟ (${staffList.length} คน)</strong> • Championship Edition</div>
-      <button onclick="window.print()">พิมพ์บัตรสตาฟทั้งหมด (A4)</button>
+      <button type="button" data-print-trigger>พิมพ์บัตรสตาฟทั้งหมด (A4)</button>
     </div>
     <div class="grid">${cardsHtml}</div>
   </body>
-  </html>`);
-  win.document.close();
+  </html>`, 1024, 780);
 }
 
 export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
   adminKey,
+  isAdmin = false,
   staffMembers,
   onRefresh,
   onNotify,
 }) => {
   const [fullName, setFullName] = useState('');
-  const [roleTitle, setRoleTitle] = useState('กรรมการควบคุมสนาม');
+  const [username, setUsername] = useState('');
+  const [roleTitle, setRoleTitle] = useState('ทีมงาน / สตาฟ');
+  const [accessRole, setAccessRole] = useState<'staff' | 'admin'>('staff');
   const [phone, setPhone] = useState('');
   const [passcode, setPasscode] = useState('');
   const [saving, setSaving] = useState(false);
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [theme, setTheme] = useState<StaffBadgeTheme>('crimson_gold');
   const [barcodeMap, setBarcodeMap] = useState<Record<string, string>>({});
+  const [viewMode, setViewMode] = useState<'roster' | 'badges'>('roster');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'staff'>('all');
+  const [showAddForm, setShowAddForm] = useState(false);
+
+  const adminCount = useMemo(
+    () => staffMembers.filter((s) => s.accessRole === 'admin').length,
+    [staffMembers]
+  );
+
+  const filteredStaff = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return staffMembers.filter((s) => {
+      if (roleFilter === 'admin' && s.accessRole !== 'admin') return false;
+      if (roleFilter === 'staff' && s.accessRole === 'admin') return false;
+      if (!q) return true;
+      return (
+        s.fullName.toLowerCase().includes(q) ||
+        s.staffCode.toLowerCase().includes(q) ||
+        (s.username || '').toLowerCase().includes(q) ||
+        s.roleTitle.toLowerCase().includes(q)
+      );
+    });
+  }, [staffMembers, searchQuery, roleFilter]);
 
   useEffect(() => {
     const next: Record<string, string> = {};
@@ -451,18 +480,27 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
   const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fullName.trim()) return;
+    if (passcode.trim() && passcode.trim().length < 8) {
+      onNotify('รหัสผ่านสตาฟต้องมีความยาวอย่างน้อย 8 ตัวอักษรเพื่อความปลอดภัย');
+      return;
+    }
     setSaving(true);
     const res = await addStaffMemberAdmin(adminKey, {
       fullName: fullName.trim(),
+      username: username.trim().toLowerCase(),
       roleTitle: roleTitle.trim() || 'คณะกรรมการ / สตาฟ',
+      accessRole,
       phone: phone.trim(),
       passcode: passcode.trim(),
     });
     setSaving(false);
     if (res.ok) {
       setFullName('');
+      setUsername('');
       setPhone('');
       setPasscode('');
+      setAccessRole('staff');
+      setShowAddForm(false);
       onRefresh();
       onNotify(`เพิ่มสตาฟ ${res.staff?.staffCode || ''} (${fullName.trim()}) เรียบร้อยแล้ว`);
     } else {
@@ -494,32 +532,176 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.35rem' }}>
-      {/* Add Staff Form */}
-      <form className="bento-card" onSubmit={handleAddStaff} style={{ padding: '1.45rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.15rem' }}>
+      {/* Clean Top Control Bar */}
+      <div className="bento-card" style={{ padding: '1.25rem 1.35rem' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.85rem',
+          }}
+        >
+          <div>
+            <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.15rem' }}>
+              TEAM &amp; STAFF DIRECTORY
+            </span>
+            <h2 style={{ fontSize: '1.2rem', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Users size={19} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+              รายชื่อทีมงานและบัตรประจำตัว ({staffMembers.length} คน)
+            </h2>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+            <div
+              style={{
+                display: 'inline-flex',
+                padding: '0.2rem',
+                borderRadius: '999px',
+                background: 'var(--lg-glass-recessed)',
+                border: '1px solid var(--lg-border-subtle)',
+              }}
+            >
+              <button
+                type="button"
+                className={`btn btn-sm ${viewMode === 'roster' ? 'btn-dark' : 'btn-ghost'}`}
+                style={{ borderRadius: '999px', minBlockSize: '2rem', paddingInline: '0.85rem' }}
+                onClick={() => setViewMode('roster')}
+              >
+                <Users size={14} aria-hidden="true" /> ตารางรายชื่อ
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${viewMode === 'badges' ? 'btn-dark' : 'btn-ghost'}`}
+                style={{ borderRadius: '999px', minBlockSize: '2rem', paddingInline: '0.85rem' }}
+                onClick={() => setViewMode('badges')}
+              >
+                <CreditCard size={14} aria-hidden="true" /> ดู/พิมพ์บัตร
+              </button>
+            </div>
+
+            {isAdmin && (
+              <button
+                type="button"
+                className={`btn btn-sm ${showAddForm ? 'btn-secondary' : 'btn-primary'}`}
+                onClick={() => setShowAddForm((v) => !v)}
+              >
+                {showAddForm ? <X size={14} aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+                {showAddForm ? 'ปิดฟอร์ม' : 'เพิ่มทีมงาน'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Search & Filter Strip */}
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.6rem',
+            marginTop: '1rem',
+            paddingTop: '0.95rem',
+            borderTop: '1px solid var(--lg-border-subtle)',
+          }}
+        >
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center', flex: '1 1 18rem' }}>
+            <div style={{ position: 'relative', minWidth: '13rem', flex: '1 1 14rem', maxWidth: '22rem' }}>
+              <Search
+                size={14}
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  insetInlineStart: '0.8rem',
+                  insetBlockStart: '50%',
+                  transform: 'translateY(-50%)',
+                  color: 'var(--text-muted)',
+                }}
+              />
+              <input
+                type="search"
+                className="text-input"
+                style={{
+                  minBlockSize: '2.25rem',
+                  paddingBlock: '0.3rem',
+                  paddingInlineStart: '2.15rem',
+                  fontSize: '0.84rem',
+                  borderRadius: '999px',
+                }}
+                placeholder="ค้นหาชื่อ, ชื่อผู้ใช้, รหัสบัตร..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+            <select
+              aria-label="กรองตามระดับสิทธิ์"
+              className="select-input"
+              style={{
+                minBlockSize: '2.25rem',
+                padding: '0.3rem 0.85rem',
+                width: 'auto',
+                fontSize: '0.84rem',
+                borderRadius: '999px',
+              }}
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value as 'all' | 'admin' | 'staff')}
+            >
+              <option value="all">ทั้งหมด ({staffMembers.length})</option>
+              <option value="admin">แอดมิน ({adminCount})</option>
+              <option value="staff">ทีมงาน / สตาฟ ({staffMembers.length - adminCount})</option>
+            </select>
+          </div>
+
+          {staffMembers.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={handleDownloadAll}
+                disabled={downloadingAll}
+              >
+                <Download size={14} aria-hidden="true" />
+                {downloadingAll ? 'กำลังโหลด...' : `โหลดบัตรทั้งหมด (${staffMembers.length})`}
+              </button>
+              <button
+                type="button"
+                className="btn btn-dark btn-sm"
+                onClick={() => openPrintableStaffBadges(filteredStaff, barcodeMap, theme)}
+              >
+                <Printer size={14} aria-hidden="true" />
+                พิมพ์บัตร (A4)
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Collapsible Add Staff Form (Admin Only) */}
+      {isAdmin && showAddForm && (
+      <form className="bento-card" onSubmit={handleAddStaff} style={{ padding: '1.35rem' }}>
         <div style={{ marginBlockEnd: '1rem' }}>
-          <span className="editorial-eyebrow" style={{ display: 'block', marginBlockEnd: '0.2rem' }}>
-            CHAMPIONSHIP STAFF PASS GENERATOR
-          </span>
-          <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem', display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Shield size={18} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
-            เพิ่มรายชื่อสตาฟ &amp; ออกบัตรประจำตัว Championship Edition
-          </h2>
-          <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-            เพิ่มชื่อสตาฟแต่ละคนเพื่อบันทึกลงชีต <strong>รายชื่อสตาฟ</strong> และออกบัตรบาร์โค้ดระดับพรีเมียมทันที (เลือกสไตล์บัตรได้ 3 แบบ)
+          <h3 style={{ fontSize: '1.08rem', margin: '0 0 0.2rem', display: 'flex', alignItems: 'center', gap: 7 }}>
+            <Shield size={17} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
+            เพิ่มรายชื่อทีมงานใหม่
+          </h3>
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
+            ระบบจะออกรหัสบาร์โค้ดและบันทึกลง Google Sheets อัตโนมัติ
           </p>
         </div>
 
         <div className="form-grid-2" style={{ marginBlockEnd: '0.85rem' }}>
           <div className="field-group" style={{ marginBlockEnd: 0 }}>
             <label htmlFor="stf-name" className="field-label">
-              ชื่อ-นามสกุล สตาฟ<span className="req-star">*</span>
+              ชื่อ-นามสกุล<span className="req-star">*</span>
             </label>
             <input
               id="stf-name"
               type="text"
               className="text-input"
-              placeholder="เช่น นายธนภัทร วงศ์สุวรรณ"
+              placeholder="กรอกชื่อ-นามสกุล"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
@@ -527,15 +709,42 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
           </div>
 
           <div className="field-group" style={{ marginBlockEnd: 0 }}>
+            <label htmlFor="stf-user" className="field-label">ชื่อผู้ใช้ (Username)</label>
+            <input
+              id="stf-user"
+              type="text"
+              className="text-input mono"
+              placeholder="ภาษาอังกฤษตัวเล็ก"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="form-grid-2" style={{ marginBlockEnd: '0.85rem' }}>
+          <div className="field-group" style={{ marginBlockEnd: 0 }}>
             <label htmlFor="stf-role" className="field-label">ตำแหน่ง / ฝ่ายปฏิบัติงาน</label>
             <input
               id="stf-role"
               type="text"
               className="text-input"
-              placeholder="เช่น กรรมการควบคุมสนาม, ฝ่ายลงทะเบียน, ฝ่ายเทคนิค"
+              placeholder="เช่น ทีมงาน / สตาฟ, กรรมการสนาม"
               value={roleTitle}
               onChange={(e) => setRoleTitle(e.target.value)}
             />
+          </div>
+
+          <div className="field-group" style={{ marginBlockEnd: 0 }}>
+            <label htmlFor="stf-access" className="field-label">ระดับสิทธิ์ในระบบ</label>
+            <select
+              id="stf-access"
+              className="select-input"
+              value={accessRole}
+              onChange={(e) => setAccessRole(e.target.value as 'staff' | 'admin')}
+            >
+              <option value="staff">ทีมงาน / สตาฟทั่วไป</option>
+              <option value="admin">แอดมิน (สิทธิ์เช็คชื่อ &amp; ยิงบาร์โค้ดทุกคน)</option>
+            </select>
           </div>
         </div>
 
@@ -553,32 +762,139 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
           </div>
 
           <div className="field-group" style={{ marginBlockEnd: 0 }}>
-            <label htmlFor="stf-pass" className="field-label">รหัสผ่านล็อกอินส่วนตัว (ไม่บังคับ)</label>
+            <label htmlFor="stf-pass" className="field-label">รหัสผ่านล็อกอิน (อย่างน้อย 8 ตัวอักษร • เข้ารหัส SHA-256)</label>
             <input
               id="stf-pass"
-              type="text"
+              type="password"
               className="text-input mono"
-              placeholder="เว้นว่างได้หากใช้รหัสกลาง CENPU2570"
+              placeholder="กำหนดรหัสผ่านส่วนตัว ≥ 8 ตัวอักษร"
+              minLength={8}
+              maxLength={80}
+              autoComplete="new-password"
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
             />
           </div>
         </div>
 
-        <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !fullName.trim()}>
-          <Plus size={15} aria-hidden="true" />
-          {saving ? 'กำลังบันทึก...' : 'เพิ่มรายชื่อสตาฟ & สร้างบัตร'}
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button type="submit" className="btn btn-primary btn-sm" disabled={saving || !fullName.trim()}>
+            <Plus size={15} aria-hidden="true" />
+            {saving ? 'กำลังบันทึก...' : 'บันทึกรายชื่อ'}
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowAddForm(false)}>
+            ยกเลิก
+          </button>
+        </div>
       </form>
+      )}
 
-      {/* Staff Badges Showcase */}
-      <div className="bento-card" style={{ padding: '1.45rem' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1rem' }}>
+      {/* VIEW 1: CLEAN ROSTER TABLE */}
+      {viewMode === 'roster' && (
+        <div className="bento-card" style={{ padding: '1.25rem 1.35rem' }}>
+          {filteredStaff.length === 0 ? (
+            <div style={{ textAlign: 'center', padding: '2.25rem 1rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              ไม่พบรายชื่อทีมงานที่ค้นหา
+            </div>
+          ) : (
+            <div className="table-scroll">
+              <table className="standings-table">
+                <thead>
+                  <tr>
+                    <th>รหัสบัตร</th>
+                    <th>ชื่อ - นามสกุล</th>
+                    <th>ชื่อผู้ใช้</th>
+                    <th>ระดับสิทธิ์</th>
+                    <th>ตำแหน่ง</th>
+                    <th style={{ textAlign: 'right' }}>จัดการ</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredStaff.map((s) => {
+                    const barUrl = barcodeMap[s.staffCode];
+                    const isStaffAdmin = s.accessRole === 'admin';
+                    return (
+                      <tr key={s.staffCode}>
+                        <td className="mono" style={{ fontWeight: 700, color: 'var(--brand-red)' }}>
+                          {s.staffCode}
+                        </td>
+                        <td>
+                          <div style={{ fontWeight: 700 }}>{s.fullName}</div>
+                          {s.phone && (
+                            <div className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                              {s.phone}
+                            </div>
+                          )}
+                        </td>
+                        <td className="mono" style={{ fontSize: '0.84rem', fontWeight: 600 }}>
+                          {s.username ? `@${s.username}` : '-'}
+                        </td>
+                        <td>
+                          {isStaffAdmin ? (
+                            <span
+                              className="chip"
+                              style={{
+                                background: 'var(--brand-red)',
+                                color: '#ffffff',
+                                border: 'none',
+                                fontWeight: 700,
+                              }}
+                            >
+                              <ShieldCheck size={13} aria-hidden="true" />
+                              แอดมิน (เช็คชื่อทุกคน)
+                            </span>
+                          ) : (
+                            <span className="chip">
+                              <Shield size={13} aria-hidden="true" />
+                              ทีมงาน / สตาฟ
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
+                          {s.roleTitle}
+                        </td>
+                        <td style={{ textAlign: 'right' }}>
+                          <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              disabled={!barUrl}
+                              onClick={() => barUrl && downloadStaffBadgePng(s, barUrl, theme)}
+                            >
+                              <Download size={13} aria-hidden="true" /> บัตร PNG
+                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                style={{ color: 'var(--status-danger)' }}
+                                title={`ลบ ${s.fullName}`}
+                                onClick={() => handleDeleteStaff(s)}
+                              >
+                                <Trash2 size={14} aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 2: LUXURY BADGE GALLERY */}
+      {viewMode === 'badges' && (
+      <div className="bento-card" style={{ padding: '1.35rem' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1.15rem' }}>
           <div>
-            <h3 style={{ fontSize: '1.1rem', margin: '0 0 0.2rem' }}>
-              บัตรประจำตัวสตาฟทั้งหมด ({staffMembers.length} คน)
+            <h3 style={{ fontSize: '1.08rem', margin: '0 0 0.35rem' }}>
+              เลือกสไตล์บัตรประจำตัว ({filteredStaff.length} ใบ)
             </h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', marginTop: '0.45rem' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
               {THEME_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
@@ -591,33 +907,11 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
               ))}
             </div>
           </div>
-
-          {staffMembers.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={handleDownloadAll}
-                disabled={downloadingAll}
-              >
-                <Download size={14} aria-hidden="true" />
-                {downloadingAll ? 'กำลังโหลด...' : `ดาวน์โหลดทุกใบ PNG (${staffMembers.length})`}
-              </button>
-              <button
-                type="button"
-                className="btn btn-dark btn-sm"
-                onClick={() => openPrintableStaffBadges(staffMembers, barcodeMap, theme)}
-              >
-                <Printer size={14} aria-hidden="true" />
-                พิมพ์บัตรสตาฟ (A4)
-              </button>
-            </div>
-          )}
         </div>
 
-        {staffMembers.length === 0 ? (
+        {filteredStaff.length === 0 ? (
           <div style={{ textAlign: 'center', padding: '2.25rem 1rem', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            ยังไม่มีรายชื่อสตาฟ — กรอกฟอร์มด้านบนเพื่อเพิ่มรายชื่อและออกบัตรสตาฟได้เลยครับ
+            ไม่พบรายชื่อทีมงานที่ค้นหา
           </div>
         ) : (
           <div
@@ -627,7 +921,7 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
               gridTemplateColumns: 'repeat(auto-fit, minmax(17.5rem, 1fr))',
             }}
           >
-            {staffMembers.map((s) => {
+            {filteredStaff.map((s) => {
               const barUrl = barcodeMap[s.staffCode];
               const isCrimson = theme === 'crimson_gold';
               const isTitanium = theme === 'titanium_neon';
@@ -881,19 +1175,28 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
                       }}
                     >
                       <div>
-                        <div style={{ opacity: 0.62 }}>วันแข่งขัน</div>
-                        <div style={{ fontWeight: 700 }}>13 ม.ค. 2570</div>
+                        <div style={{ opacity: 0.62 }}>ชื่อผู้ใช้</div>
+                        <div className="mono" style={{ fontWeight: 700 }}>
+                          {s.username ? `@${s.username}` : s.staffCode}
+                        </div>
                       </div>
                       <div>
-                        <div style={{ opacity: 0.62 }}>สิทธิ์พื้นที่</div>
+                        <div style={{ opacity: 0.62 }}>ระดับสิทธิ์</div>
                         <div
                           className="mono"
                           style={{
                             fontWeight: 800,
-                            color: isCrimson ? '#fde68a' : isTitanium ? '#f87171' : '#dc2626',
+                            color:
+                              s.accessRole === 'admin'
+                                ? '#fde68a'
+                                : isCrimson
+                                ? '#fde68a'
+                                : isTitanium
+                                ? '#f87171'
+                                : '#dc2626',
                           }}
                         >
-                          ALL ACCESS
+                          {s.accessRole === 'admin' ? 'ADMIN • CHECK-IN ALL' : 'STAFF ACCESS'}
                         </div>
                       </div>
                     </div>
@@ -958,6 +1261,7 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
                           <Download size={14} aria-hidden="true" />
                           โหลด PNG
                         </button>
+                        {isAdmin && (
                         <button
                           type="button"
                           onClick={() => handleDeleteStaff(s)}
@@ -978,6 +1282,7 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
                         >
                           <Trash2 size={14} aria-hidden="true" />
                         </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -987,6 +1292,7 @@ export const StaffBadgeDeck: React.FC<StaffBadgeDeckProps> = ({
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

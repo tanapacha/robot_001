@@ -32,7 +32,7 @@ interface HomePageProps {
   config: CompetitionConfig;
 }
 
-const EVENT_DATE_ISO = '2027-01-13T08:30:00+07:00';
+const EVENT_DATE_ISO = '2027-01-18T08:30:00+07:00';
 
 function computeCountdown() {
   const diff = new Date(EVENT_DATE_ISO).getTime() - Date.now();
@@ -120,9 +120,28 @@ export const HomePage: React.FC<HomePageProps> = ({
             </h1>
 
             <p className="keynote-lead">
-              งาน Open House คณะครุศาสตร์ มหาวิทยาลัยนครพนม วันที่ 13 มกราคม 2570
+              งาน Open House คณะครุศาสตร์ มหาวิทยาลัยนครพนม วันที่ 18 มกราคม 2570
               สมัครทีม ตรวจสอบรายชื่อ และติดตามผลคะแนนสดครบจบในเว็บเดียว
             </p>
+
+            <div className="hero-meta-pills">
+              <div className="hero-save-date-pill" aria-label="SAVE THE DATE แล้วพบกัน 18.01.2027">
+                <Calendar size={15} aria-hidden="true" />
+                <span className="hero-save-date-tag">SAVE THE DATE</span>
+                <span className="hero-save-date-sep" aria-hidden="true">|</span>
+                <span className="hero-save-date-main">แล้วพบกัน 18.01.2027</span>
+              </div>
+
+              <div className="hero-countdown-pill" aria-label="เวลานับถอยหลังสู่วันแข่งขัน">
+                <span className="hero-countdown-dot" aria-hidden="true" />
+                <span>นับถอยหลังสู่วันแข่ง</span>
+                <span className="hero-countdown-digits">
+                  {countdown.days} วัน {String(countdown.hours).padStart(2, '0')}:
+                  {String(countdown.minutes).padStart(2, '0')}:
+                  {String(countdown.seconds).padStart(2, '0')}
+                </span>
+              </div>
+            </div>
 
             <div className="keynote-cta-row">
               <button
@@ -178,7 +197,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   color: 'var(--text-primary)',
                 }}
               >
-                นับถอยหลังสู่สนามจริง 13 มกราคม 2570
+                นับถอยหลังสู่สนามจริง 18 มกราคม 2570
               </h2>
             </div>
             <div style={{ color: 'var(--text-secondary)', fontSize: '0.94rem', fontWeight: 500 }}>
@@ -210,7 +229,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     TIME TO KICKOFF
                   </span>
                   <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                    วันพุธที่ 13 มกราคม พ.ศ. 2570 • 08:30 น.
+                    วันจันทร์ที่ 18 มกราคม พ.ศ. 2570 • 08:30 น.
                   </span>
                 </div>
 
@@ -281,7 +300,8 @@ export const HomePage: React.FC<HomePageProps> = ({
             >
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBlockEnd: '1rem' }}>
-                  <span className="bento-eyebrow" style={{ margin: 0 }}>
+                  <span className="bento-eyebrow" style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <span className="hero-countdown-dot" aria-hidden="true" style={{ width: 7, height: 7 }} />
                     <Trophy size={14} aria-hidden="true" />
                     LIVE TOP 3 LEADERS
                   </span>
@@ -293,42 +313,47 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ผลคะแนนสดจะปรากฏทันทีเมื่อเริ่มการแข่งขันในวันงาน Open House
                   </p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
                     {topLeaders.map((item, idx) => {
                       const pct = Math.max(12, Math.round((item.bestScore / maxLeaderScore) * 100));
+                      const medal =
+                        idx === 0
+                          ? { bg: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', fg: '#ffffff', border: 'rgba(217, 119, 6, 0.28)', rowBg: 'linear-gradient(135deg, rgba(255, 251, 235, 0.95) 0%, rgba(255, 241, 242, 0.65) 100%)' }
+                          : idx === 1
+                          ? { bg: 'linear-gradient(135deg, #64748b 0%, #94a3b8 100%)', fg: '#ffffff', border: 'rgba(100, 116, 139, 0.22)', rowBg: 'rgba(248, 250, 252, 0.9)' }
+                          : { bg: 'linear-gradient(135deg, #b45309 0%, #d97706 100%)', fg: '#ffffff', border: 'rgba(180, 83, 9, 0.22)', rowBg: 'rgba(255, 247, 237, 0.7)' };
                       return (
-                        <div key={item.teamCode}>
+                        <div
+                          key={item.teamCode}
+                          style={{
+                            padding: '0.7rem 0.85rem',
+                            borderRadius: 14,
+                            background: medal.rowBg,
+                            border: `1px solid ${medal.border}`,
+                          }}
+                        >
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '0.5rem' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minInlineSize: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minInlineSize: 0 }}>
                               <span
                                 className="mono"
                                 style={{
-                                  width: 24,
-                                  height: 24,
-                                  borderRadius: 8,
+                                  width: 26,
+                                  height: 26,
+                                  borderRadius: 9,
                                   display: 'inline-flex',
                                   alignItems: 'center',
                                   justifyContent: 'center',
-                                  fontSize: '0.74rem',
+                                  fontSize: '0.76rem',
                                   fontWeight: 700,
-                                  background:
-                                    idx === 0
-                                      ? 'var(--brand-red)'
-                                      : idx === 1
-                                      ? '#e2e8f0'
-                                      : '#fef3c7',
-                                  color:
-                                    idx === 0
-                                      ? '#ffffff'
-                                      : idx === 1
-                                      ? '#334155'
-                                      : '#b45309',
+                                  background: medal.bg,
+                                  color: medal.fg,
+                                  boxShadow: '0 2px 8px rgba(15, 23, 42, 0.14)',
                                   flexShrink: 0,
                                 }}
                               >
                                 {idx + 1}
                               </span>
-                              <span style={{ fontWeight: 700, fontSize: '0.93rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              <span style={{ fontWeight: 700, fontSize: '0.94rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {item.teamName}
                               </span>
                             </div>
@@ -336,7 +361,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                               {item.bestScore} แต้ม
                             </strong>
                           </div>
-                          <div style={{ height: 7, borderRadius: 999, background: 'var(--lg-glass-recessed)', marginTop: 6, overflow: 'hidden', boxShadow: 'inset 0 1px 2px rgba(15,23,42,0.08)' }}>
+                          <div style={{ height: 6, borderRadius: 999, background: 'rgba(15, 23, 42, 0.06)', marginTop: 7, overflow: 'hidden' }}>
                             <div
                               style={{
                                 height: '100%',
@@ -344,11 +369,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                                 borderRadius: 999,
                                 background:
                                   idx === 0
-                                    ? 'linear-gradient(90deg, #d71920, #f97316)'
+                                    ? 'linear-gradient(90deg, #d71920, #f59e0b)'
                                     : idx === 1
                                     ? 'linear-gradient(90deg, #64748b, #94a3b8)'
-                                    : 'linear-gradient(90deg, #f59e0b, #fbbf24)',
-                                boxShadow: idx === 0 ? '0 0 12px rgba(215, 25, 32, 0.35)' : undefined,
+                                    : 'linear-gradient(90deg, #b45309, #f59e0b)',
                                 transition: 'width 500ms var(--ease-apple)',
                               }}
                             />
@@ -452,7 +476,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Calendar size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">วันแข่งขัน</div>
-                          <div className="poster-hl-val">13 มกราคม 2027 (พ.ศ. 2570)</div>
+                          <div className="poster-hl-val">18 มกราคม 2027 (พ.ศ. 2570)</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
@@ -498,7 +522,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Calendar size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">วันและเวลา</div>
-                          <div className="poster-hl-val">13 มกราคม 2570 • เวลา 09.00 – 11.00 น.</div>
+                          <div className="poster-hl-val">18 มกราคม 2570 • เวลา 09.00 – 11.00 น.</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
@@ -793,7 +817,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1.4rem' }}>
                 <div>
                   <span className="bento-eyebrow">MATCHDAY TIMELINE</span>
-                  <h3 style={{ fontSize: '1.4rem', margin: 0 }}>ลำดับขั้นตอนวันแข่งขัน (13 ม.ค. 2570)</h3>
+                  <h3 style={{ fontSize: '1.4rem', margin: 0 }}>ลำดับขั้นตอนวันแข่งขัน (18 ม.ค. 2570)</h3>
                 </div>
                 <button
                   type="button"
@@ -1025,7 +1049,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {config.venueText}
                   </div>
                   <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                    งาน Open House • วันพุธที่ 13 มกราคม พ.ศ. 2570
+                    งาน Open House • วันจันทร์ที่ 18 มกราคม พ.ศ. 2570
                   </div>
                 </div>
               </div>
@@ -1053,7 +1077,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <h2 style={{ fontSize: 'clamp(1.65rem, 1.2rem + 1.5vw, 2.45rem)', marginBlockEnd: '0.65rem' }}>
                 พร้อมส่งทีมหุ่นยนต์ลงสนาม
                 <br />
-                13 มกราคม 2570 แล้วหรือยัง?
+                18 มกราคม 2570 แล้วหรือยัง?
               </h2>
               <p style={{ color: 'var(--text-secondary)', marginBlockEnd: '1.5rem', fontSize: '0.96rem' }}>
                 สมัครออนไลน์ผ่านหน้าเว็บไซต์ได้ทันที ข้อมูลและเอกสารจะเชื่อมต่อเข้าสู่ระบบ Google Form

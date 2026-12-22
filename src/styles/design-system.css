@@ -408,11 +408,13 @@ p {
   position: relative;
   width: 100%;
   background:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(215, 25, 32, 0.045) 0%, transparent 65%),
-    linear-gradient(180deg, #ffffff 0%, #ffffff 50%, #f5f5f7 100%);
+    radial-gradient(ellipse 68% 48% at 50% 0%, rgba(215, 25, 32, 0.085) 0%, transparent 62%),
+    radial-gradient(ellipse 46% 38% at 82% 18%, rgba(217, 119, 6, 0.06) 0%, transparent 65%),
+    radial-gradient(ellipse 46% 38% at 18% 22%, rgba(59, 130, 246, 0.045) 0%, transparent 65%),
+    linear-gradient(180deg, #ffffff 0%, #fafbfc 52%, #f1f4f9 100%);
   padding-block: clamp(2.4rem, 4vw, 4rem) clamp(2.5rem, 4.5vw, 4rem);
   overflow: hidden;
-  border-block-end: 1px solid var(--hairline);
+  border-block-end: 1px solid var(--hairline-strong);
 }
 
 .keynote-stage::before {
@@ -446,10 +448,13 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 0.45rem 1.15rem;
+  padding: 0.45rem 1.2rem;
   border-radius: var(--radius-pill);
-  background: rgba(245, 245, 247, 0.9);
-  border: 1px solid var(--hairline);
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--hairline-strong);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
   margin-block-end: 1.4rem;
 }
 
@@ -468,10 +473,95 @@ p {
 }
 
 .hero-crimson-text {
-  background: linear-gradient(135deg, #e01c24 0%, #9b0c13 100%);
+  background: linear-gradient(135deg, #e11d25 0%, #b9141a 58%, #d97706 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.hero-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  margin-block-end: 1.35rem;
+}
+
+.hero-save-date-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.42rem 1.05rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(135deg, #d71920 0%, #b9141a 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 22px rgba(215, 25, 32, 0.26);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.hero-save-date-tag {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-size: 0.8rem;
+}
+
+.hero-save-date-sep {
+  opacity: 0.6;
+  font-weight: 400;
+}
+
+.hero-save-date-main {
+  font-weight: 700;
+}
+
+.hero-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 1rem;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(215, 25, 32, 0.18);
+  box-shadow: 0 6px 20px rgba(215, 25, 32, 0.08);
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+}
+
+.hero-countdown-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand-red);
+  box-shadow: 0 0 0 0 rgba(215, 25, 32, 0.5);
+  animation: hero-pulse 2s infinite;
+  flex-shrink: 0;
+}
+
+.hero-countdown-digits {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--brand-red);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+@keyframes hero-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(215, 25, 32, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(215, 25, 32, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(215, 25, 32, 0);
+  }
 }
 
 .keynote-lead {
@@ -604,15 +694,17 @@ p {
 }
 
 .btn-primary {
-  background: var(--brand-red);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #e11d25 0%, #c1121a 100%);
   color: #ffffff;
-  box-shadow: 0 6px 20px rgba(215, 25, 32, 0.24);
+  box-shadow: 0 8px 24px rgba(215, 25, 32, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--brand-red-hover);
-  box-shadow: 0 12px 26px rgba(215, 25, 32, 0.32);
-  transform: translateY(-1px);
+  background: linear-gradient(135deg, #c9151c 0%, #a50f16 100%);
+  box-shadow: 0 14px 30px rgba(215, 25, 32, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transform: translateY(-2px);
 }
 
 /* Soft Rose-Crimson Tinted Button (Replaces heavy black .btn-dark) */

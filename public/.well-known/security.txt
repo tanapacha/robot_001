@@ -1,0 +1,5 @@
+# RFC 9116 Security Disclosure Policy
+Contact: https://www.facebook.com/ComputerEducationNPUThailand
+Preferred-Languages: th, en
+Expires: 2027-06-30T23:59:59.000Z
+Policy: https://kharusatworkflow.me/

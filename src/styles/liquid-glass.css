@@ -526,6 +526,12 @@ body {
   filter: drop-shadow(0 8px 28px rgba(255, 59, 66, 0.36));
 }
 
+:root[data-theme='obsidian'] .hero-save-date-pill {
+  background: linear-gradient(135deg, #ef232a 0%, #c8161d 100%);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 26px rgba(255, 42, 50, 0.35);
+}
+
 .dark-showroom-band,
 .ceramic-bento-band {
   background: transparent;

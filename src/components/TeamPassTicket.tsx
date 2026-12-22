@@ -191,7 +191,7 @@ export const TeamPassTicket: React.FC<TeamPassTicketProps> = ({
 
     ctx.fillStyle = '#1e2430';
     ctx.font = '700 32px -apple-system, sans-serif';
-    ctx.fillText('วันพุธที่ 13 มกราคม พ.ศ. 2570', 84, 1055);
+    ctx.fillText('วันจันทร์ที่ 18 มกราคม พ.ศ. 2570', 84, 1055);
 
     ctx.fillStyle = '#64748b';
     ctx.font = '500 25px -apple-system, sans-serif';
@@ -277,7 +277,7 @@ export const TeamPassTicket: React.FC<TeamPassTicketProps> = ({
         </div>
         <div className="luxury-pass-row">
           <span>กำหนดการแข่งขัน</span>
-          <strong className="mono" style={{ color: 'var(--brand-red)' }}>13 ม.ค. 2570</strong>
+          <strong className="mono" style={{ color: 'var(--brand-red)' }}>18 ม.ค. 2570</strong>
         </div>
       </div>
 
