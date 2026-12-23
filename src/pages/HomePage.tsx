@@ -440,7 +440,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 aria-label="คลิกเพื่อขยายดูโปสเตอร์ประชาสัมพันธ์ขนาดเต็ม"
               >
                 <img
-                  src={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
+                  src={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
                   alt={
                     activePoster === 'competition'
                       ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027 คณะครุศาสตร์ ม.นครพนม'
@@ -567,7 +567,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     ดูโปสเตอร์เต็มจอ
                   </button>
                   <a
-                    href={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
+                    href={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
                     download={
                       activePoster === 'competition'
                         ? 'CE-NPU-Robotics-2027-Poster.jpg'
@@ -602,7 +602,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </strong>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <a
-              href={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
+              href={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
               download={
                 activePoster === 'competition'
                   ? 'CE-NPU-Robotics-2027-Poster.jpg'
@@ -625,7 +625,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
         <div style={{ padding: '1rem', textAlign: 'center', maxHeight: '82vh', overflow: 'auto' }}>
           <img
-            src={activePoster === 'competition' ? './poster-official.jpg' : './poster-seminar.jpg'}
+            src={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
             alt={
               activePoster === 'competition'
                 ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027'
