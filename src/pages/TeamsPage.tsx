@@ -698,7 +698,6 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
               <div className="team-row-meta-strip">
                 <span className="chip mono"><Cpu size={13} aria-hidden="true" />{t.robotName}</span>
                 <span className="chip"><Users size={13} aria-hidden="true" />{t.memberCount} คน</span>
-                {t.group && <span className="chip chip-dark mono">กลุ่ม {t.group}</span>}
               </div>
               <div className="team-row-status" style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
                 {renderStatusPill(t.status)}
@@ -769,7 +768,6 @@ export const TeamsPage: React.FC<TeamsPageProps> = ({
                     <Users size={13} aria-hidden="true" />
                     {t.memberCount} คน
                   </span>
-                  {t.group && <span className="chip chip-dark mono">Group {t.group}</span>}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   ผู้ควบคุมทีม:{' '}

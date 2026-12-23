@@ -173,6 +173,13 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
           }
         }
       });
+
+      if (!form.mentorName.trim()) {
+        nextErrors.mentorName = 'กรุณาระบุชื่อ-นามสกุล อาจารย์ผู้ควบคุมทีม (บังคับต้องมีผู้ควบคุมทีม)';
+      }
+      if (!form.mentorPhone.trim()) {
+        nextErrors.mentorPhone = 'กรุณาระบุเบอร์โทรศัพท์ผู้ควบคุมทีม';
+      }
     }
 
     if (targetStep === 2) {
@@ -413,7 +420,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   const readinessPct = Math.round(
     (([
       Boolean(form.teamName.trim() && form.school.trim() && form.email.trim()),
-      filledMembersCount >= 1,
+      filledMembersCount >= 1 && Boolean(form.mentorName.trim() && form.mentorPhone.trim()),
       Boolean(form.robotName.trim()),
       (uploadLater || (form.uploadedFiles?.length || 0) > 0) &&
         form.consents.every(Boolean),
@@ -695,7 +702,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               ส่วนที่ 2: สมาชิกในทีม (ไม่เกิน 4 คน, อายุ 16–20 ปี) &amp; ผู้ควบคุมทีม
             </h2>
             <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBlockEnd: '1.25rem' }}>
-              กรอกแยกช่องได้เลย ระบบจะจัดฟอร์แมตคั่นด้วย <code className="mono">|</code> ส่งเข้า Google Form ให้อัตโนมัติ (จะมีครูที่ปรึกษาหรือไม่ก็ได้)
+              กรอกแยกช่องได้เลย ระบบจะจัดฟอร์แมตคั่นด้วย <code className="mono">|</code> ส่งเข้า Google Form ให้อัตโนมัติ (ต้องมีอาจารย์ผู้ควบคุมทีม 1 ท่าน)
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -862,17 +869,17 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
             <div style={{ marginBlockStart: '1.75rem', paddingBlockStart: '1.5rem', borderBlockStart: '1px solid var(--hairline)' }}>
               <h3 style={{ fontSize: '1.05rem', marginBlockEnd: '1rem' }}>
-                อาจารย์ผู้ควบคุมทีม / โค้ช (ถ้ามี — สูงสุด 1 ท่าน)
+                อาจารย์ผู้ควบคุมทีม / โค้ช (บังคับ 1 ท่าน)
               </h3>
               <div className="field-group">
                 <label htmlFor="reg-mentorName" className="field-label">
-                  ชื่อ-นามสกุล ผู้ควบคุมทีม (ไม่บังคับ)
+                  ชื่อ-นามสกุล ผู้ควบคุมทีม<span className="req-star">*</span>
                 </label>
                 <input
                   id="reg-mentorName"
                   type="text"
                   className="text-input"
-                  placeholder="เว้นว่างได้หากไม่มีผู้ควบคุมทีม"
+                  placeholder="ระบุชื่อ-นามสกุล อาจารย์ผู้ควบคุมทีม"
                   value={form.mentorName}
                   aria-invalid={Boolean(errors.mentorName)}
                   onChange={(e) => {
@@ -891,7 +898,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               <div className="form-grid-2">
                 <div className="field-group" style={{ marginBlockEnd: 0 }}>
                   <label htmlFor="reg-mentorPhone" className="field-label">
-                    เบอร์โทรศัพท์ผู้ควบคุมทีม (ถ้ามี)
+                    เบอร์โทรศัพท์ผู้ควบคุมทีม<span className="req-star">*</span>
                   </label>
                   <input
                     id="reg-mentorPhone"

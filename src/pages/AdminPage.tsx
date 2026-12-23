@@ -721,7 +721,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <th>รหัส / ทีม</th>
                 <th>โรงเรียน &amp; ติดต่อ</th>
                 <th>เอกสารแนบ</th>
-                <th>กลุ่ม</th>
                 <th>สถานะเอกสาร &amp; แจ้งเตือนทางเมล</th>
                 <th>จัดการ</th>
               </tr>
@@ -757,29 +756,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     ) : (
                       <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>ไม่มีลิงก์</span>
                     )}
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`เลือกกลุ่มทีม ${t.teamName}`}
-                      className="select-input"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.7rem', width: '6.8rem' }}
-                      value={t.group || ''}
-                      onChange={(e) =>
-                        handleStatusUpdate(
-                          t.teamCode,
-                          t.status,
-                          e.target.value as 'A' | 'B' | 'C' | 'D' | '',
-                          draftNote,
-                          false
-                        )
-                      }
-                    >
-                      <option value="">รอจับ</option>
-                      <option value="A">Group A</option>
-                      <option value="B">Group B</option>
-                      <option value="C">Group C</option>
-                      <option value="D">Group D</option>
-                    </select>
                   </td>
                   <td>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', minWidth: '14rem' }}>
@@ -1157,7 +1133,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   ส่งอีเมลแจ้งเตือนอัปเดตตารางแข่งขันให้ทุกทีม
                 </h2>
                 <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0 }}>
-                  ระบบจะส่งอีเมลแจ้งทุกทีม ({teams.length} ทีม) พร้อมระบุสายกลุ่มของแต่ละทีมและลิงก์หน้าตารางคะแนนสด
+                  ระบบจะส่งอีเมลแจ้งทุกทีม ({teams.length} ทีม) พร้อมลิงก์หน้าตารางคะแนนสด 3 รอบ
                 </p>
               </div>
               {emailQuota !== null && (
