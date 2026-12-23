@@ -31,6 +31,7 @@ export interface RegistrationPayload {
   mentorPhone: string;
   mentorEmail: string;
   robotName: string;
+  boardType?: 'Arduino UNO R3' | 'micro:bit' | '';
   attachmentMode: 'upload' | 'drive_link';
   driveFolderUrl: string;
   uploadedFiles?: UploadedFilePayload[];
@@ -50,6 +51,7 @@ export interface RegisteredTeam {
   province: string;
   category: string;
   robotName: string;
+  boardType?: 'Arduino UNO R3' | 'micro:bit' | '';
   memberCount: number;
   mentorName: string;
   status: VerificationStatus;
@@ -147,8 +149,12 @@ export interface MissionRecordScore {
   round1TimeSec: number | null;
   round2Score: number | null;
   round2TimeSec: number | null;
+  round3Score: number | null;
+  round3TimeSec: number | null;
   bestScore: number;
   bestTimeSec: number | null;
+  suddenDeathScore?: number | null;
+  suddenDeathTimeSec?: number | null;
   disqualified?: boolean;
   note?: string;
 }

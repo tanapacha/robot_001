@@ -445,6 +445,7 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
     province: payload.province.trim(),
     category: payload.category || 'ระดับ ม.ปลาย / ปวช. / ปวส.',
     robotName: payload.robotName.trim(),
+    boardType: payload.boardType || '',
     memberCount: validMembers.length,
     mentorName: payload.mentorName.trim(),
     status: 'pending',
@@ -464,8 +465,12 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
     round1TimeSec: null,
     round2Score: null,
     round2TimeSec: null,
+    round3Score: null,
+    round3TimeSec: null,
     bestScore: 0,
     bestTimeSec: null,
+    suddenDeathScore: null,
+    suddenDeathTimeSec: null,
   };
 
   localStorage.setItem(LS_TEAMS_KEY, JSON.stringify([newTeam, ...currentTeams]));
@@ -692,24 +697,56 @@ export async function broadcastScheduleEmailAdmin(
   }
 }
 
+export function getRoundEntries(score: MissionRecordScore): { score: number; timeSec: number | null }[] {
+  const entries: { score: number; timeSec: number | null }[] = [];
+  if (score.round1Score !== null && score.round1Score !== undefined) {
+    entries.push({ score: score.round1Score, timeSec: score.round1TimeSec ?? null });
+  }
+  if (score.round2Score !== null && score.round2Score !== undefined) {
+    entries.push({ score: score.round2Score, timeSec: score.round2TimeSec ?? null });
+  }
+  if (score.round3Score !== null && score.round3Score !== undefined) {
+    entries.push({ score: score.round3Score, timeSec: score.round3TimeSec ?? null });
+  }
+  return entries.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return (a.timeSec ?? 999999) - (b.timeSec ?? 999999);
+  });
+}
+
+export function compareMissionScores(a: MissionRecordScore, b: MissionRecordScore): number {
+  if (a.disqualified && !b.disqualified) return 1;
+  if (!a.disqualified && b.disqualified) return -1;
+  if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+  const ta = a.bestTimeSec ?? 999999;
+  const tb = b.bestTimeSec ?? 999999;
+  if (ta !== tb) return ta - tb;
+
+  // Tie-break ข้อ 14.2: คะแนนในรอบรองลงมา
+  const aEntries = getRoundEntries(a);
+  const bEntries = getRoundEntries(b);
+  const aSecond = aEntries[1]?.score ?? -999999;
+  const bSecond = bEntries[1]?.score ?? -999999;
+  if (bSecond !== aSecond) return bSecond - aSecond;
+
+  const aThird = aEntries[2]?.score ?? -999999;
+  const bThird = bEntries[2]?.score ?? -999999;
+  if (bThird !== aThird) return bThird - aThird;
+
+  // Tie-break ข้อ 14.3: รอบพิเศษ (Sudden Death)
+  const aSd = a.suddenDeathScore ?? -999999;
+  const bSd = b.suddenDeathScore ?? -999999;
+  if (bSd !== aSd) return bSd - aSd;
+  return (a.suddenDeathTimeSec ?? 999999) - (b.suddenDeathTimeSec ?? 999999);
+}
+
 export async function updateMissionRecordAdmin(
   adminKey: string,
   score: MissionRecordScore
 ): Promise<boolean> {
-  const r1 = score.round1Score ?? 0;
-  const r2 = score.round2Score ?? 0;
-  const bestScore = Math.max(
-    score.round1Score !== null ? r1 : 0,
-    score.round2Score !== null ? r2 : 0
-  );
-  let bestTimeSec: number | null = null;
-  if (score.round1Score !== null && score.round2Score !== null) {
-    bestTimeSec = r1 >= r2 ? score.round1TimeSec : score.round2TimeSec;
-  } else if (score.round1Score !== null) {
-    bestTimeSec = score.round1TimeSec;
-  } else if (score.round2Score !== null) {
-    bestTimeSec = score.round2TimeSec;
-  }
+  const entries = getRoundEntries(score);
+  const bestScore = entries.length > 0 ? entries[0].score : 0;
+  const bestTimeSec = entries.length > 0 ? entries[0].timeSec : null;
   const normalized: MissionRecordScore = { ...score, bestScore, bestTimeSec };
 
   const cfg = getConfig();
@@ -1140,15 +1177,26 @@ export function exportTeamsToCsv(teams: RegisteredTeam[]): void {
 }
 
 export function exportScoresToCsv(scores: MissionRecordScore[]): void {
-  const sorted = [...scores].sort((a, b) => {
-    if (a.disqualified && !b.disqualified) return 1;
-    if (!a.disqualified && b.disqualified) return -1;
-    if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-    return (a.bestTimeSec ?? 999999) - (b.bestTimeSec ?? 999999);
-  });
+  const sorted = [...scores].sort(compareMissionScores);
   downloadCsvFile(
     `CE-NPU-Scoreboard-${new Date().toISOString().slice(0, 10)}.csv`,
-    ['อันดับ', 'รหัสทีม', 'ชื่อทีม', 'โรงเรียน', 'ชื่อหุ่นยนต์', 'รอบ 1 (แต้ม)', 'รอบ 1 (วินาที)', 'รอบ 2 (แต้ม)', 'รอบ 2 (วินาที)', 'คะแนนดีที่สุด', 'เวลาดีที่สุด (วินาที)', 'สถานะ'],
+    [
+      'อันดับ',
+      'รหัสทีม',
+      'ชื่อทีม',
+      'โรงเรียน',
+      'ชื่อหุ่นยนต์',
+      'รอบ 1 (แต้ม)',
+      'รอบ 1 (วินาที)',
+      'รอบ 2 (แต้ม)',
+      'รอบ 2 (วินาที)',
+      'รอบ 3 (แต้ม)',
+      'รอบ 3 (วินาที)',
+      'คะแนนดีที่สุด',
+      'เวลาดีที่สุด (วินาที)',
+      'Sudden Death (แต้ม)',
+      'สถานะ',
+    ],
     sorted.map((s, idx) => [
       s.disqualified ? 'DQ' : idx + 1,
       s.teamCode,
@@ -1159,8 +1207,11 @@ export function exportScoresToCsv(scores: MissionRecordScore[]): void {
       s.round1TimeSec ?? '',
       s.round2Score ?? '',
       s.round2TimeSec ?? '',
+      s.round3Score ?? '',
+      s.round3TimeSec ?? '',
       s.bestScore,
       s.bestTimeSec ?? '',
+      s.suddenDeathScore ?? '',
       s.disqualified ? 'ตัดสิทธิ์ (DQ)' : 'ปกติ',
     ])
   );

@@ -100,8 +100,8 @@ export const RulesPage: React.FC<RulesPageProps> = ({ onNavigate }) => {
           onChange={setActiveTab}
           options={[
             { id: 'cheatsheet', label: 'กฎเข้าสนาม' },
-            { id: 'format', label: 'ระบบการแข่ง' },
-            { id: 'full', label: 'กติกาเต็ม (1.1–2.4)' },
+            { id: 'format', label: 'เกณฑ์คะแนน & สเปก' },
+            { id: 'full', label: 'กติกาเต็ม (ข้อ 1–15)' },
           ]}
         />
       </div>
@@ -209,252 +209,134 @@ export const RulesPage: React.FC<RulesPageProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* TAB 2: FORMAT */}
+      {/* TAB 2: FORMAT & SCORING */}
       <div hidden={activeTab !== 'format'}>
         <div className="bento-grid">
           <SpotlightCard className="col-span-12">
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', marginBlockEnd: '1.25rem' }}>
               <div>
-                <span className="bento-eyebrow">ข้อ 2.1 • ระบบลีกสู่ทัวร์นาเมนต์</span>
-                <h2 style={{ fontSize: '1.35rem', margin: 0 }}>รอบแบ่งกลุ่ม League → สายแพ้คัดออก Knockout</h2>
+                <span className="bento-eyebrow">ข้อ 12 • เกณฑ์การคิดคะแนน</span>
+                <h2 style={{ fontSize: '1.35rem', margin: 0 }}>หุ่นยนต์อัตโนมัติหลบสิ่งกีดขวางด้วยเซนเซอร์ (รอบละ 60 วินาที)</h2>
               </div>
               <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
-                <span className="status-pill status-verified">ชนะ = 3 แต้ม</span>
-                <span className="status-pill status-pending">เสมอ = 1 แต้ม</span>
-                <span className="chip">แพ้ = 0 แต้ม</span>
+                <span className="status-pill status-verified">Beep 1 ครั้ง = +10</span>
+                <span className="status-pill status-verified">หลบผ่าน = +20</span>
+                <span className="status-pill status-pending">Finish = +30 + โบนัสเวลา</span>
+                <span className="chip chip-red">ชนล้ม = -5</span>
               </div>
             </div>
 
-            <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))' }}>
+            <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: 'repeat(auto-fit, minmax(13.5rem, 1fr))' }}>
               {[
                 {
-                  g: 'GROUP 1',
-                  label: 'กลุ่มที่ 1',
-                  accent: '#d71920',
-                  soft: '#fff1f2',
-                  border: 'rgba(215, 25, 32, 0.18)',
-                  matches: [
-                    { a: 'A', b: 'B', win: 'A' },
-                    { a: 'B', b: 'C', win: 'B' },
-                    { a: 'C', b: 'A', win: 'A' },
-                  ],
-                  winner: 'ทีม A',
-                },
-                {
-                  g: 'GROUP 2',
-                  label: 'กลุ่มที่ 2',
-                  accent: '#2563eb',
-                  soft: '#eff6ff',
-                  border: 'rgba(37, 99, 235, 0.18)',
-                  matches: [
-                    { a: 'E', b: 'F', win: 'F' },
-                    { a: 'F', b: 'G', win: 'F' },
-                    { a: 'H', b: 'E', win: 'H' },
-                  ],
-                  winner: 'ทีม F',
-                },
-                {
-                  g: 'GROUP 3',
-                  label: 'กลุ่มที่ 3',
+                  badge: '+10 แต้ม / จุด',
+                  title: 'ตรวจจับและร้อง Beep 1 ครั้ง',
+                  desc: 'ร้อง 1 ครั้งชัดเจนภายในระยะ 1.5 ม. ก่อนหลบ (ไม่ร้อง/ร้องเกิน 1 ครั้ง = 0 แต้มจุดนั้น)',
                   accent: '#0f7b3e',
-                  soft: '#eafaf1',
-                  border: 'rgba(15, 123, 62, 0.18)',
-                  matches: [
-                    { a: 'I', b: 'J', win: 'J' },
-                    { a: 'J', b: 'K', win: 'K' },
-                    { a: 'K', b: 'I', win: 'K' },
-                  ],
-                  winner: 'ทีม K',
+                  bg: '#eafaf1',
                 },
                 {
-                  g: 'GROUP 4',
-                  label: 'กลุ่มที่ 4',
-                  accent: '#b45309',
-                  soft: '#fffbeb',
-                  border: 'rgba(217, 119, 6, 0.2)',
-                  matches: [
-                    { a: 'L', b: 'M', win: 'L' },
-                    { a: 'M', b: 'N', win: 'M' },
-                    { a: 'N', b: 'L', win: 'M' },
-                  ],
-                  winner: 'ทีม M',
+                  badge: '+20 แต้ม / จุด',
+                  title: 'หลบสิ่งกีดขวางสำเร็จ',
+                  desc: 'หลบสิ่งกีดขวาง (3–5 จุด) โดยไม่ชนล้มหรือเคลื่อนออกจากตำแหน่งเดิม (ชนแต่ไม่ล้ม = 0 แต้มจุดนั้น)',
+                  accent: '#2563eb',
+                  bg: '#eff6ff',
                 },
-              ].map((grp) => (
+                {
+                  badge: '+30 + เวลาที่เหลือ',
+                  title: 'เข้าเส้นชัย (Finish)',
+                  desc: 'เข้าถึงจุด Finish ได้ +30 แต้ม พร้อมโบนัสเวลา (วินาทีที่เหลือ × 1 คะแนน)',
+                  accent: '#b45309',
+                  bg: '#fffbeb',
+                },
+                {
+                  badge: '-5 แต้ม / จุด',
+                  title: 'ชนสิ่งกีดขวางจนล้ม',
+                  desc: 'ไม่ได้คะแนนหลบหลีกในจุดนั้น และถูกหักเพิ่มจุดละ 5 คะแนน',
+                  accent: '#d71920',
+                  bg: '#fff1f2',
+                },
+              ].map((card) => (
                 <div
-                  key={grp.g}
+                  key={card.title}
                   style={{
                     background: '#ffffff',
-                    border: `1px solid ${grp.border}`,
-                    borderRadius: '24px',
+                    border: '1px solid var(--hairline)',
+                    borderRadius: '20px',
                     padding: '1.15rem',
-                    boxShadow: '0 8px 24px -6px rgba(15, 23, 42, 0.05)',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.75rem',
-                    position: 'relative',
-                    overflow: 'hidden',
+                    gap: '0.45rem',
                   }}
                 >
-                  <div
+                  <span
+                    className="mono"
                     style={{
-                      position: 'absolute',
-                      insetBlockStart: 0,
-                      insetInline: 0,
-                      height: '4px',
-                      background: grp.accent,
-                      opacity: 0.85,
-                    }}
-                  />
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '0.15rem' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.96rem', color: 'var(--text-primary)' }}>
-                      {grp.label}
-                    </span>
-                    <span
-                      className="mono"
-                      style={{
-                        fontSize: '0.7rem',
-                        fontWeight: 700,
-                        padding: '0.2rem 0.6rem',
-                        borderRadius: '999px',
-                        background: grp.soft,
-                        color: grp.accent,
-                      }}
-                    >
-                      {grp.g}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.42rem' }}>
-                    {grp.matches.map((m, idx) => (
-                      <div
-                        key={idx}
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: '1fr auto 1fr',
-                          alignItems: 'center',
-                          gap: '0.4rem',
-                          background: 'var(--bg-canvas)',
-                          borderRadius: '13px',
-                          padding: '0.35rem 0.45rem',
-                          fontSize: '0.82rem',
-                        }}
-                      >
-                        <span
-                          className="mono"
-                          style={{
-                            textAlign: 'center',
-                            fontWeight: m.win === m.a ? 700 : 500,
-                            color: m.win === m.a ? grp.accent : 'var(--text-muted)',
-                            background: m.win === m.a ? '#ffffff' : 'transparent',
-                            boxShadow: m.win === m.a ? '0 2px 6px rgba(15, 23, 42, 0.06)' : 'none',
-                            borderRadius: '9px',
-                            paddingBlock: '0.2rem',
-                          }}
-                        >
-                          {m.win === m.a ? `✓ ${m.a}` : m.a}
-                        </span>
-                        <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontWeight: 700 }}>VS</span>
-                        <span
-                          className="mono"
-                          style={{
-                            textAlign: 'center',
-                            fontWeight: m.win === m.b ? 700 : 500,
-                            color: m.win === m.b ? grp.accent : 'var(--text-muted)',
-                            background: m.win === m.b ? '#ffffff' : 'transparent',
-                            boxShadow: m.win === m.b ? '0 2px 6px rgba(15, 23, 42, 0.06)' : 'none',
-                            borderRadius: '9px',
-                            paddingBlock: '0.2rem',
-                          }}
-                        >
-                          {m.win === m.b ? `✓ ${m.b}` : m.b}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div
-                    style={{
-                      marginBlockStart: 'auto',
-                      padding: '0.55rem 0.85rem',
-                      borderRadius: '14px',
-                      background: grp.soft,
-                      color: grp.accent,
+                      alignSelf: 'flex-start',
+                      fontSize: '0.75rem',
                       fontWeight: 700,
-                      fontSize: '0.83rem',
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
+                      padding: '0.24rem 0.65rem',
+                      borderRadius: '999px',
+                      background: card.bg,
+                      color: card.accent,
                     }}
                   >
-                    <span>แชมป์กลุ่ม</span>
-                    <span className="mono">{grp.winner} →</span>
+                    {card.badge}
+                  </span>
+                  <div style={{ fontWeight: 700, fontSize: '0.98rem', color: 'var(--text-primary)' }}>
+                    {card.title}
                   </div>
+                  <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    {card.desc}
+                  </p>
                 </div>
               ))}
             </div>
 
-            {/* Mini Knockout Bracket Flow */}
             <div
               style={{
-                marginBlockStart: '1.35rem',
-                padding: '1.25rem 1.35rem',
-                borderRadius: '24px',
-                background: 'linear-gradient(120deg, #fff8f8 0%, #ffffff 50%, #f8fafc 100%)',
-                border: '1px solid rgba(215, 25, 32, 0.15)',
+                marginBlockStart: '1.25rem',
+                padding: '1.1rem 1.25rem',
+                borderRadius: '20px',
+                background: 'var(--bg-canvas)',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(15rem, 1fr))',
-                gap: '1rem',
-                alignItems: 'center',
+                gap: '0.75rem',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(12rem, 1fr))',
               }}
             >
               <div>
-                <span className="chip chip-red mono" style={{ marginBlockEnd: '0.45rem' }}>
-                  STAGE 2 • KNOCKOUT
-                </span>
-                <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-primary)' }}>
-                  สายแพ้คัดออกสู่รอบชิงชนะเลิศ
+                <div className="mono" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-red)' }}>
+                  ARENA SPEC
                 </div>
-                <div style={{ fontSize: '0.83rem', color: 'var(--text-muted)', marginTop: 2 }}>
-                  นำแชมป์และรองแชมป์แต่ละกลุ่มมาประกบคู่แบบแพ้คัดออก
-                </div>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>สนาม 120 × 120 ซม.</div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>เส้นดำ 2.5 ซม. • สิ่งกีดขวาง 3–5 จุด (≤10×10 ซม.)</div>
               </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.6rem', justifyContent: 'flex-end' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-                  <span className="chip mono" style={{ background: '#ffffff', borderColor: 'rgba(215,25,32,0.16)' }}>
-                    SF1: แชมป์กลุ่ม 1 vs กลุ่ม 2
-                  </span>
-                  <span className="chip mono" style={{ background: '#ffffff', borderColor: 'rgba(37,99,235,0.16)' }}>
-                    SF2: แชมป์กลุ่ม 3 vs กลุ่ม 4
-                  </span>
+              <div>
+                <div className="mono" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-red)' }}>
+                  ROBOT SPEC
                 </div>
-                <ArrowRight size={18} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
-                <div
-                  style={{
-                    padding: '0.7rem 1.1rem',
-                    borderRadius: '16px',
-                    background: 'linear-gradient(135deg, #d71920 0%, #b9141a 100%)',
-                    color: '#ffffff',
-                    fontWeight: 700,
-                    fontSize: '0.88rem',
-                    boxShadow: '0 8px 20px rgba(215, 25, 32, 0.25)',
-                  }}
-                >
-                  🏆 GRAND FINAL
+                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>ขนาดไม่เกิน 25 × 25 ซม.</div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>สูงไม่จำกัด • บอร์ด Arduino UNO R3 / micro:bit</div>
+              </div>
+              <div>
+                <div className="mono" style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-red)' }}>
+                  POWER & CONTROL
                 </div>
+                <div style={{ fontWeight: 700, fontSize: '0.95rem' }}>อัตโนมัติ 100% (≤ 9V)</div>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>ใช้ชุดหุ่นยนต์ที่ผู้จัดเตรียมให้ ห้ามรีโมต/ไร้สาย</div>
               </div>
             </div>
           </SpotlightCard>
 
           <SpotlightCard dark className="col-span-12">
-            <span className="bento-eyebrow">ข้อ 2.4 • RECORD GAME 2 ROUNDS</span>
-            <h2 style={{ fontSize: '1.35rem', marginBlockEnd: '1.25rem' }}>ลำดับการบันทึกสถิติภารกิจ 2 รอบ</h2>
+            <span className="bento-eyebrow">ข้อ 14 • BEST OF 3 ROUNDS &amp; PRIZES</span>
+            <h2 style={{ fontSize: '1.35rem', marginBlockEnd: '1.25rem' }}>การแข่งขันสะสมคะแนน 3 รอบ &amp; เกณฑ์รางวัล</h2>
             <div style={{ display: 'grid', gap: '0.9rem', gridTemplateColumns: 'repeat(auto-fit, minmax(13.5rem, 1fr))' }}>
               {[
-                { step: '01', title: 'ประกอบและซ้อม 3 ชม.', desc: 'ฝึกซ้อมเฉพาะสนามที่จัดให้ หมดเวลาต้องหยุดหุ่นยนต์ทันที' },
-                { step: '02', title: 'แข่งขันรอบที่ 1', desc: 'เข้าจุดรอคิว แข่งและรอจนครบทุกทีมก่อนกลับที่นั่ง' },
-                { step: '03', title: 'ช่วงเวลาแก้ไขปรับจูน', desc: 'ดัดแปลงหุ่นยนต์และโปรแกรมเพิ่มเติมตามเวลาที่ประกาศ' },
-                { step: '04', title: 'แข่งขันรอบที่ 2 & รับรองผล', desc: 'แข่งรอบตัดสินและลงนามรับรองคะแนนกับกรรมการทันที' },
+                { step: '01', title: 'แข่งสะสมคะแนน 3 รอบ', desc: 'แต่ละทีมลงแข่งทั้งหมด 3 รอบ รอบละ 60 วินาที แล้วเลือกรอบที่ดีที่สุดมาจัดอันดับ' },
+                { step: '02', title: 'เกณฑ์ตัดสินกรณีเท่ากัน', desc: '1) เวลาน้อยสุดในรอบนั้น → 2) คะแนนรอบรองลงมา → 3) แข่งรอบพิเศษ (Sudden Death)' },
+                { step: '03', title: 'ขอ Retry ได้ตลอดเวลา', desc: 'หากหุ่นยนต์หยุด/ติดขัดเกิน 5 วินาที ขอเริ่มใหม่ที่ Start ได้โดยเวลาไม่หยุดเดิน' },
+                { step: '04', title: 'เงินรางวัล 4 อันดับ', desc: 'ชนะเลิศ 1,500 • รองฯ 1 1,000 • รองฯ 2 700 • ชมเชย 500 บาท' },
               ].map((s) => (
                 <div
                   key={s.step}
@@ -505,7 +387,7 @@ export const RulesPage: React.FC<RulesPageProps> = ({ onNavigate }) => {
                 borderRadius: '999px',
                 boxShadow: 'var(--lg-rim-top), 0 6px 20px rgba(15,23,42,0.05)',
               }}
-              placeholder="ค้นหาคำสำคัญ เช่น โทรศัพท์, แบตเตอรี่, พักกลางวัน, อุทธรณ์..."
+              placeholder="ค้นหาคำสำคัญ เช่น Beep, Arduino, 25, Retry, คะแนน..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />

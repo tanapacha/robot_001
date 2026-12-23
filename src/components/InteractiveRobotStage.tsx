@@ -21,30 +21,30 @@ const HOTSPOTS: HotspotSpec[] = [
     id: 'lidar',
     x: '50.5%',
     y: '34%',
-    tag: 'SENSOR & AUTONOMY',
-    title: 'ทนแสงในอาคารและสัญญาณรบกวน',
-    desc: 'หุ่นยนต์ต้องทำงานได้แม่นยำภายใต้แสงในร่ม แสงแฟลชถ่ายภาพ และสภาพคลื่นอิเล็กทรอนิกส์ในฮอลล์ Open House',
-    clause: 'กติกาข้อ 1.8',
+    tag: 'SENSOR & BEEP ALERT',
+    title: 'ตรวจจับสิ่งกีดขวาง + ร้อง Beep 1 ครั้ง',
+    desc: 'เมื่อเข้าใกล้สิ่งกีดขวาง 3–5 จุด ต้องส่งเสียง Beep 1 ครั้งให้ได้ยินชัดเจนภายในระยะ 1.5 เมตรก่อนเคลื่อนที่หลบโดยไม่ชนล้ม',
+    clause: 'กติกาข้อ 4 & 6.1–6.4',
     icon: <ShieldCheck size={16} aria-hidden="true" />,
   },
   {
     id: 'wireless',
     x: '32%',
     y: '62%',
-    tag: 'WIRELESS STANDARD',
-    title: 'คลื่น Zigbee / BT / Wi-Fi / 2.4GHz',
-    desc: 'รองรับการขับเคลื่อนอัตโนมัติหรือบังคับไร้สายตามมาตรฐาน หากใช้สมาร์ทโฟนเป็นจอยควบคุมต้องเปิด Airplane Mode เท่านั้น',
-    clause: 'กติกาข้อ 2.2.3',
+    tag: '100% AUTONOMOUS',
+    title: 'Arduino UNO R3 / micro:bit (ผู้จัดเตรียมให้)',
+    desc: 'กดปุ่มเริ่มเพียงครั้งเดียว หุ่นยนต์ต้องทำงานอัตโนมัติ 100% ใช้ชุดและไฟเลี้ยงไม่เกิน 9V ของผู้จัด ห้ามใช้รีโมตหรือไร้สายทุกชนิด',
+    clause: 'กติกาข้อ 5.2–5.3 & 5.7',
     icon: <Radio size={16} aria-hidden="true" />,
   },
   {
     id: 'chassis',
     x: '71%',
     y: '48%',
-    tag: 'OPEN ARCHITECTURE',
-    title: 'สร้างและดัดแปลงได้อย่างอิสระ',
-    desc: 'ไม่จำกัดยี่ห้อหรือชุดคิทหุ่นยนต์ มีเวลาประกอบและฝึกซ้อมในสนามจริงสูงสุด 3 ชั่วโมงก่อนเริ่มแข่งรอบแรก',
-    clause: 'กติกาข้อ 2.3 & 2.4.3',
+    tag: '25 × 25 CM SPEC',
+    title: 'ขนาดไม่เกิน 25 × 25 ซม. (สูงไม่จำกัด)',
+    desc: 'ต้องวางใส่ลงในกล่องตรวจขนาด 25 × 25 ซม. ได้ก่อนแข่ง ห้ามแยกหรือขยายขนาด และห้ามนำบอร์ด/เซนเซอร์ส่วนตัวติดเพิ่ม',
+    clause: 'กติกาข้อ 5.1 & 5.4',
     icon: <Cpu size={16} aria-hidden="true" />,
   },
 ];
@@ -111,7 +111,7 @@ export const InteractiveRobotStage: React.FC<InteractiveRobotStageProps> = ({
             style={{ insetBlockStart: '1rem', insetInlineEnd: '1rem' }}
           >
             <Users size={15} style={{ color: 'var(--brand-red)' }} aria-hidden="true" />
-            ม.ปลาย • 2–4 คน + โค้ช 1 ท่าน
+            อายุ 16–20 ปี • ไม่เกิน 4 คน/ทีม
           </span>
 
           {/* Studio Robot Centerpiece */}

@@ -1,17 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Award,
   CheckCircle2,
   Clock,
   Cpu,
   Flag,
-  GitBranch,
   Maximize2,
   Medal,
   Minimize2,
   RefreshCw,
   Search,
-  Timer,
   TrendingUp,
   Trophy,
   X,
@@ -22,20 +19,17 @@ import {
   MissionRecordScore,
   RegisteredTeam,
 } from '../types';
-import { SlidingSegmentedControl } from '../components/SlidingSegmentedControl';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
-import { submitMatchAppeal } from '../services/competitionService';
+import { compareMissionScores, submitMatchAppeal } from '../services/competitionService';
 
 interface ScoreboardPageProps {
-  teams: RegisteredTeam[];
+  teams?: RegisteredTeam[];
   recordScores: MissionRecordScore[];
-  leagueMatches: LeagueMatch[];
-  knockoutSlots: KnockoutSlot[];
+  leagueMatches?: LeagueMatch[];
+  knockoutSlots?: KnockoutSlot[];
   isLoading: boolean;
   onRefresh: () => void;
 }
-
-type ScoreTab = 'record' | 'league' | 'knockout';
 
 function formatSec(sec: number | null): string {
   if (sec === null || Number.isNaN(sec)) return '—';
@@ -45,14 +39,10 @@ function formatSec(sec: number | null): string {
 }
 
 export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
-  teams,
   recordScores,
-  leagueMatches,
-  knockoutSlots,
   isLoading,
   onRefresh,
 }) => {
-  const [activeTab, setActiveTab] = useState<ScoreTab>('record');
   const [projectorMode, setProjectorMode] = useState(false);
   const [autoSync, setAutoSync] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -90,14 +80,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
   }, [projectorMode]);
 
   const rankedRecords = useMemo(() => {
-    return [...recordScores].sort((a, b) => {
-      if (a.disqualified && !b.disqualified) return 1;
-      if (!a.disqualified && b.disqualified) return -1;
-      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-      const ta = a.bestTimeSec ?? 999999;
-      const tb = b.bestTimeSec ?? 999999;
-      return ta - tb;
-    });
+    return [...recordScores].sort(compareMissionScores);
   }, [recordScores]);
 
   const filteredRecords = useMemo(() => {
@@ -116,106 +99,6 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
     const highest = Math.max(0, ...rankedRecords.map((r) => r.bestScore));
     return highest > 0 ? highest : 300;
   }, [rankedRecords]);
-
-  const groupStandings = useMemo(() => {
-    const groups: ('A' | 'B' | 'C' | 'D')[] = ['A', 'B', 'C', 'D'];
-    const result: Record<
-      string,
-      {
-        teamId: string;
-        teamCode: string;
-        teamName: string;
-        school: string;
-        played: number;
-        won: number;
-        drawn: number;
-        lost: number;
-        points: number;
-        scoreDiff: number;
-      }[]
-    > = {};
-
-    const teamMap = new Map(teams.map((t) => [t.id, t]));
-
-    groups.forEach((g) => {
-      const groupTeams = teams.filter((t) => t.group === g);
-      const statsMap = new Map(
-        groupTeams.map((t) => [
-          t.id,
-          {
-            teamId: t.id,
-            teamCode: t.teamCode,
-            teamName: t.teamName,
-            school: t.school,
-            played: 0,
-            won: 0,
-            drawn: 0,
-            lost: 0,
-            points: 0,
-            scoreDiff: 0,
-          },
-        ])
-      );
-
-      leagueMatches
-        .filter((m) => m.group === g && m.status === 'completed')
-        .forEach((m) => {
-          [m.teamAId, m.teamBId].forEach((tid) => {
-            if (!statsMap.has(tid)) {
-              const info = teamMap.get(tid);
-              statsMap.set(tid, {
-                teamId: tid,
-                teamCode: info?.teamCode || tid,
-                teamName: info?.teamName || tid,
-                school: info?.school || '',
-                played: 0,
-                won: 0,
-                drawn: 0,
-                lost: 0,
-                points: 0,
-                scoreDiff: 0,
-              });
-            }
-          });
-
-          const sa = statsMap.get(m.teamAId)!;
-          const sb = statsMap.get(m.teamBId)!;
-          sa.played += 1;
-          sb.played += 1;
-          const diff = (m.scoreA ?? 0) - (m.scoreB ?? 0);
-          sa.scoreDiff += diff;
-          sb.scoreDiff -= diff;
-
-          if (m.winnerId === 'DRAW' || (m.scoreA !== null && m.scoreA === m.scoreB)) {
-            sa.drawn += 1;
-            sb.drawn += 1;
-            sa.points += 1;
-            sb.points += 1;
-          } else if (m.winnerId === m.teamAId || diff > 0) {
-            sa.won += 1;
-            sb.lost += 1;
-            sa.points += 3;
-          } else {
-            sb.won += 1;
-            sa.lost += 1;
-            sb.points += 3;
-          }
-        });
-
-      const list = Array.from(statsMap.values()).sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        return b.scoreDiff - a.scoreDiff;
-      });
-      if (list.length > 0) result[g] = list;
-    });
-
-    return result;
-  }, [teams, leagueMatches]);
-
-  const teamNameById = (id: string) => {
-    const found = teams.find((t) => t.id === id || t.teamCode === id);
-    return found ? found.teamName : id;
-  };
 
   const openAppealModal = () => {
     setAppealSuccessId('');
@@ -240,13 +123,6 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
 
   const topThree = rankedRecords.filter((r) => r.bestScore > 0 && !r.disqualified).slice(0, 3);
   const podiumOrder = topThree.map((item, i) => ({ item, rank: i + 1 }));
-
-  const semiSlots = knockoutSlots.filter((k) => k.stage === 'semi');
-  const finalSlots = knockoutSlots.filter((k) => k.stage === 'final');
-  const thirdSlots = knockoutSlots.filter((k) => k.stage === 'third');
-
-  const topSemiWinner = Boolean(semiSlots[0]?.winnerSide);
-  const bottomSemiWinner = Boolean(semiSlots[1]?.winnerSide);
 
   const actionButtons = (
     <>
@@ -313,7 +189,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
             </div>
             <h1 className="page-title">สรุปผลคะแนนการแข่งขัน</h1>
             <p className="page-subtitle" style={{ color: 'var(--text-muted)' }}>
-              อันดับคะแนนสูงสุด เวลาทำภารกิจ พัฒนาการรอบ 1→2 และสายทัวร์นาเมนต์อัปเดตสด
+              จัดอันดับจากคะแนนดีที่สุดใน 3 รอบ (Tie-break: เวลาน้อยสุด → คะแนนรอบรอง → Sudden Death)
             </p>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>{actionButtons}</div>
@@ -323,7 +199,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
           indexCode="04"
           eyebrow="LIVE TELEMETRY & STANDINGS"
           title="สรุปผลคะแนนการแข่งขัน"
-          subtitle="อันดับคะแนนสูงสุด เวลาทำภารกิจ พัฒนาการรอบ 1→2 และสายทัวร์นาเมนต์อัปเดตสด"
+          subtitle="จัดอันดับจากคะแนนดีที่สุดใน 3 รอบ (Tie-break: เวลาน้อยสุด → คะแนนรอบรอง → Sudden Death)"
           actions={actionButtons}
         />
       )}
@@ -396,7 +272,7 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
         </section>
       )}
 
-      {/* SLIDING SEGMENTED CONTROL + INLINE SEARCH */}
+      {/* HEADER BAR + INLINE SEARCH */}
       <div
         style={{
           display: 'flex',
@@ -404,22 +280,17 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: '0.85rem',
-          marginBlockEnd: '1.5rem',
+          marginBlockEnd: '1.25rem',
         }}
       >
-        <SlidingSegmentedControl
-          variant={projectorMode ? 'dark' : 'default'}
-          ariaLabel="มุมมองตารางคะแนน"
-          value={activeTab}
-          onChange={setActiveTab}
-          options={[
-            { id: 'record', label: 'ภารกิจ 2 รอบ', icon: <Timer size={14} aria-hidden="true" /> },
-            { id: 'league', label: 'รอบลีก 3-1-0', icon: <Award size={14} aria-hidden="true" /> },
-            { id: 'knockout', label: 'ทัวร์นาเมนต์', icon: <GitBranch size={14} aria-hidden="true" /> },
-          ]}
-        />
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.5rem' }}>
+          <span className="chip chip-dark mono">BEST OF 3 ROUNDS</span>
+          <span style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>
+            แสดงคะแนนทั้ง 3 รอบ พร้อมคะแนนที่ดีที่สุดของแต่ละทีม
+          </span>
+        </div>
 
-        {activeTab === 'record' && !projectorMode && (
+        {!projectorMode && (
           <div style={{ position: 'relative', minInlineSize: '15.5rem', flex: '0 1 19rem' }}>
             <Search
               size={16}
@@ -453,8 +324,8 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
         )}
       </div>
 
-      {/* TAB 1: TELEMETRY LEADERBOARD WITH ROUND 1 -> ROUND 2 DELTA */}
-      <div hidden={activeTab !== 'record'}>
+      {/* TELEMETRY LEADERBOARD (3 ROUNDS + SUDDEN DEATH) */}
+      <div>
         {filteredRecords.length === 0 ? (
           <div className={projectorMode ? 'bento-card bento-card-dark' : 'bento-card'} style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
             ไม่พบข้อมูลคะแนนที่ตรงกับคำค้นหา
@@ -472,10 +343,17 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                   : rank === 3
                   ? 'rank-badge-3'
                   : '';
+              const validRounds = [r.round1Score, r.round2Score, r.round3Score].filter(
+                (v): v is number => v !== null && v !== undefined
+              );
               const scoreDelta =
-                r.round1Score !== null && r.round2Score !== null
-                  ? r.round2Score - r.round1Score
-                  : null;
+                validRounds.length >= 2 ? validRounds[validRounds.length - 1] - validRounds[0] : null;
+
+              const isBestRound = (sc: number | null, tm: number | null) =>
+                sc !== null &&
+                sc === r.bestScore &&
+                r.bestScore > 0 &&
+                (tm ?? null) === (r.bestTimeSec ?? null);
 
               return (
                 <div key={r.teamCode} className={`leaderboard-row ${rank === 1 && r.bestScore > 0 ? 'leaderboard-row-leader' : ''}`} role="listitem">
@@ -508,6 +386,11 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                           <TrendingUp size={12} aria-hidden="true" />+{scoreDelta} แต้ม
                         </span>
                       )}
+                      {r.suddenDeathScore !== null && r.suddenDeathScore !== undefined && (
+                        <span className="chip chip-red mono" style={{ padding: '0.14rem 0.55rem', fontSize: '0.72rem' }}>
+                          SD: {r.suddenDeathScore}
+                        </span>
+                      )}
                     </div>
                     <div
                       style={{
@@ -524,28 +407,24 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                   </div>
 
                   <div className="round-pills-wrap">
-                    <span className={`round-mini-chip mono ${r.round1Score !== null && r.round1Score === r.bestScore && r.bestScore > 0 ? 'is-best' : ''}`}>
-                      <span style={{ opacity: 0.7 }}>R1</span>
-                      <strong>
-                        {r.round1Score !== null ? r.round1Score : '—'}
-                      </strong>
-                      {r.round1TimeSec !== null && (
-                        <span style={{ fontSize: '0.73rem', opacity: 0.8 }}>
-                          ({formatSec(r.round1TimeSec)})
-                        </span>
-                      )}
-                    </span>
-                    <span className={`round-mini-chip mono ${r.round2Score !== null && r.round2Score === r.bestScore && r.bestScore > 0 && r.round1Score !== r.bestScore ? 'is-best' : ''}`}>
-                      <span style={{ opacity: 0.7 }}>R2</span>
-                      <strong>
-                        {r.round2Score !== null ? r.round2Score : '—'}
-                      </strong>
-                      {r.round2TimeSec !== null && (
-                        <span style={{ fontSize: '0.73rem', opacity: 0.8 }}>
-                          ({formatSec(r.round2TimeSec)})
-                        </span>
-                      )}
-                    </span>
+                    {[
+                      { label: 'R1', sc: r.round1Score, tm: r.round1TimeSec },
+                      { label: 'R2', sc: r.round2Score, tm: r.round2TimeSec },
+                      { label: 'R3', sc: r.round3Score ?? null, tm: r.round3TimeSec ?? null },
+                    ].map((rd) => (
+                      <span
+                        key={rd.label}
+                        className={`round-mini-chip mono ${isBestRound(rd.sc, rd.tm) ? 'is-best' : ''}`}
+                      >
+                        <span style={{ opacity: 0.7 }}>{rd.label}</span>
+                        <strong>{rd.sc !== null && rd.sc !== undefined ? rd.sc : '—'}</strong>
+                        {rd.tm !== null && rd.tm !== undefined && (
+                          <span style={{ fontSize: '0.73rem', opacity: 0.8 }}>
+                            ({formatSec(rd.tm)})
+                          </span>
+                        )}
+                      </span>
+                    ))}
                   </div>
 
                   <div className="score-hero-box">
@@ -574,226 +453,6 @@ export const ScoreboardPage: React.FC<ScoreboardPageProps> = ({
                 </div>
               );
             })}
-          </div>
-        )}
-      </div>
-
-      {/* TAB 2: LEAGUE GROUP STANDINGS */}
-      <div hidden={activeTab !== 'league'}>
-        {Object.keys(groupStandings).length === 0 ? (
-          <div className={projectorMode ? 'bento-card bento-card-dark' : 'bento-card'} style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-            รอการสุ่มจับฉลากแบ่งกลุ่มลีกในวันแข่งขัน
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            <div className="bento-grid">
-              {Object.entries(groupStandings).map(([groupKey, rows]) => (
-                <div key={groupKey} className="standings-card col-span-6">
-                  <div
-                    style={{
-                      padding: '1rem 1.2rem',
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.45rem 0.75rem',
-                      borderBlockEnd: '1px solid var(--hairline)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                      <span className="chip chip-dark mono">GROUP {groupKey}</span>
-                      <span style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-                        เส้นเขียว = ผ่านเข้ารอบ
-                      </span>
-                    </div>
-                    <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                      W:3 • D:1 • L:0
-                    </span>
-                  </div>
-
-                  <div style={{ overflowX: 'auto' }}>
-                    <table className="standings-table">
-                      <thead>
-                        <tr>
-                          <th style={{ width: '3rem' }}>#</th>
-                          <th>ทีม</th>
-                          <th style={{ textAlign: 'center' }}>แข่ง</th>
-                          <th style={{ textAlign: 'center' }}>ช-ส-พ</th>
-                          <th style={{ textAlign: 'end' }}>คะแนน</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((st, idx) => (
-                          <tr key={st.teamId} className={idx < 2 ? 'qualify-row' : undefined}>
-                            <td className="mono" style={{ fontWeight: 700, color: idx < 2 ? '#16a34a' : 'var(--text-muted)' }}>
-                              {idx + 1}
-                            </td>
-                            <td>
-                              <div style={{ fontWeight: 700 }}>{st.teamName}</div>
-                              <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                                {st.school}
-                              </div>
-                            </td>
-                            <td className="mono" style={{ textAlign: 'center' }}>{st.played}</td>
-                            <td className="mono" style={{ textAlign: 'center', opacity: 0.85 }}>
-                              {st.won}-{st.drawn}-{st.lost}
-                            </td>
-                            <td className="mono" style={{ textAlign: 'end' }}>
-                              <strong style={{ fontSize: '1.12rem', color: 'var(--brand-red)' }}>
-                                {st.points}
-                              </strong>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {leagueMatches.length > 0 && (
-              <div className={projectorMode ? 'bento-card bento-card-dark' : 'bento-card'}>
-                <h2 style={{ fontSize: '1.2rem', marginBlockEnd: '1rem' }}>
-                  ผลการประกบคู่รอบแบ่งกลุ่ม (Fixtures)
-                </h2>
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: '0.85rem',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(17.5rem, 1fr))',
-                  }}
-                >
-                  {leagueMatches.map((m) => (
-                    <div key={m.id} className="match-card">
-                      <div className="match-card-head">
-                        <span className="mono">{m.roundLabel}</span>
-                        <span>
-                          {m.status === 'completed'
-                            ? 'จบการแข่งขัน'
-                            : m.status === 'live'
-                            ? '● กำลังแข่ง'
-                            : 'รอแข่ง'}
-                        </span>
-                      </div>
-                      <div className={`match-slot ${m.winnerId === m.teamAId ? 'is-winner' : ''}`}>
-                        <span>{teamNameById(m.teamAId)}</span>
-                        <strong className="mono">{m.scoreA ?? '—'}</strong>
-                      </div>
-                      <div className={`match-slot ${m.winnerId === m.teamBId ? 'is-winner' : ''}`}>
-                        <span>{teamNameById(m.teamBId)}</span>
-                        <strong className="mono">{m.scoreB ?? '—'}</strong>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* TAB 3: TRUE SVG CONNECTED KNOCKOUT BRACKET */}
-      <div hidden={activeTab !== 'knockout'}>
-        {knockoutSlots.length === 0 ? (
-          <div className={projectorMode ? 'bento-card bento-card-dark' : 'bento-card'} style={{ textAlign: 'center', padding: '3rem 1.5rem' }}>
-            สายทัวร์นาเมนต์จะประกาศหลังจบรอบแบ่งกลุ่มทั้งหมด
-          </div>
-        ) : (
-          <div className="bracket-canvas">
-            {/* Semi-Finals Column */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              <span className="bento-eyebrow">รอบรองชนะเลิศ (SEMI-FINALS)</span>
-              {semiSlots.map((slot) => (
-                <div key={slot.id} className="match-card">
-                  <div className="match-card-head">
-                    <span>{slot.label}</span>
-                    {slot.isOvertime && <span className="chip chip-red">OT</span>}
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'A' ? 'is-winner' : ''}`}>
-                    <span>{slot.teamAName}</span>
-                    <strong className="mono">{slot.scoreA ?? '—'}</strong>
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'B' ? 'is-winner' : ''}`}>
-                    <span>{slot.teamBName}</span>
-                    <strong className="mono">{slot.scoreB ?? '—'}</strong>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* SVG Smooth Bezier Connector Lines */}
-            <div className="bracket-connector-col" aria-hidden="true">
-              <svg width="72" height="240" viewBox="0 0 72 240" fill="none">
-                <path
-                  d="M0 54 C 36 54, 36 120, 72 120"
-                  stroke={topSemiWinner ? '#D71920' : '#C7C7CC'}
-                  strokeWidth={topSemiWinner ? '2.5' : '1.8'}
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M0 186 C 36 186, 36 120, 72 120"
-                  stroke={bottomSemiWinner ? '#D71920' : '#C7C7CC'}
-                  strokeWidth={bottomSemiWinner ? '2.5' : '1.8'}
-                  strokeLinecap="round"
-                />
-                <circle cx="72" cy="120" r="4" fill="#D71920" />
-              </svg>
-            </div>
-
-            {/* Grand Final Column */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', paddingInlineEnd: '1.25rem' }}>
-              <span className="bento-eyebrow">รอบชิงชนะเลิศ (GRAND FINAL)</span>
-              {finalSlots.map((slot) => (
-                <div key={slot.id} className="match-card match-card-final">
-                  <div
-                    className="match-card-head"
-                    style={{
-                      background: 'linear-gradient(135deg, #d71920 0%, #9b0c13 100%)',
-                      color: '#ffffff',
-                      border: 0,
-                    }}
-                  >
-                    <span>{slot.label}</span>
-                    <Trophy size={15} aria-hidden="true" />
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'A' ? 'is-winner' : ''}`}>
-                    <span style={{ fontWeight: 700 }}>{slot.teamAName}</span>
-                    <strong className="mono" style={{ fontSize: '1.2rem' }}>
-                      {slot.scoreA ?? '—'}
-                    </strong>
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'B' ? 'is-winner' : ''}`}>
-                    <span style={{ fontWeight: 700 }}>{slot.teamBName}</span>
-                    <strong className="mono" style={{ fontSize: '1.2rem' }}>
-                      {slot.scoreB ?? '—'}
-                    </strong>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* 3rd Place Match */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <span className="bento-eyebrow" style={{ color: 'var(--brand-amber)' }}>
-                คู่ชิงอันดับที่ 3
-              </span>
-              {thirdSlots.map((slot) => (
-                <div key={slot.id} className="match-card">
-                  <div className="match-card-head">
-                    <span>{slot.label}</span>
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'A' ? 'is-winner' : ''}`}>
-                    <span>{slot.teamAName}</span>
-                    <strong className="mono">{slot.scoreA ?? '—'}</strong>
-                  </div>
-                  <div className={`match-slot ${slot.winnerSide === 'B' ? 'is-winner' : ''}`}>
-                    <span>{slot.teamBName}</span>
-                    <strong className="mono">{slot.scoreB ?? '—'}</strong>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         )}
       </div>

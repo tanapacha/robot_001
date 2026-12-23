@@ -24,6 +24,7 @@ import { InteractiveRobotStage } from '../components/InteractiveRobotStage';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { useCountUp } from '../hooks/useCountUp';
 import { GOOGLE_DOC_PDF_EXPORT_URL } from '../data/rulesData';
+import { compareMissionScores } from '../services/competitionService';
 
 interface HomePageProps {
   onNavigate: (page: PageId) => void;
@@ -76,10 +77,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   const topLeaders = useMemo(() => {
     return [...recordScores]
       .filter((r) => !r.disqualified && r.bestScore > 0)
-      .sort((a, b) => {
-        if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-        return (a.bestTimeSec ?? 9999) - (b.bestTimeSec ?? 9999);
-      })
+      .sort(compareMissionScores)
       .slice(0, 3);
   }, [recordScores]);
 
@@ -385,7 +383,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               </div>
 
               <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--brand-red)', display: 'flex', alignItems: 'center', gap: 5 }}>
-                เปิดกระดานคะแนนเต็มและสายทัวร์นาเมนต์ <ArrowRight size={15} aria-hidden="true" />
+                เปิดตารางคะแนน 3 รอบฉบับเต็ม <ArrowRight size={15} aria-hidden="true" />
               </div>
             </SpotlightCard>
           </div>
@@ -490,7 +488,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Trophy size={17} style={{ color: 'var(--brand-amber)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">รางวัลการแข่งขัน</div>
-                          <div className="poster-hl-val">ชิงรางวัลมูลค่ารวมกว่า 5,000 บาท + เกียรติบัตร</div>
+                          <div className="poster-hl-val">เงินรางวัล 1,500 / 1,000 / 700 / 500 บาท + เกียรติบัตร</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
@@ -674,7 +672,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     backdropFilter: 'blur(12px)',
                   }}
                 >
-                  LEAGUE → KNOCKOUT
+                  BEST OF 3 ROUNDS
                 </span>
                 <span
                   style={{
@@ -696,13 +694,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="photo-bento-content">
                 <span className="bento-eyebrow" style={{ marginBlockEnd: '0.35rem' }}>
-                  ระบบตัดสินมาตรฐานสากล
+                  ระบบตัดสินสะสมคะแนน 3 รอบ
                 </span>
                 <h3 style={{ fontSize: '1.65rem', margin: '0 0 0.4rem' }}>
-                  ลีกรอบคัดเลือก สู่สายชิงชนะเลิศ
+                  เลือกรอบที่ดีที่สุดชิงชนะเลิศ
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)', maxWidth: '34ch' }}>
-                  เก็บแต้มกลุ่ม (ชนะ 3 • เสมอ 1 • แพ้ 0) และบันทึกสถิติภารกิจ 2 รอบ ดูคะแนนสดได้ทันที
+                  Beep +10 • หลบ +20 • เส้นชัย +30 + โบนัสเวลา • ชนล้ม -5 (หากเท่ากันตัดสินด้วยเวลา / รอบรอง / Sudden Death)
                 </p>
               </div>
             </div>
@@ -728,7 +726,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     backdropFilter: 'blur(12px)',
                   }}
                 >
-                  PRACTICE 3 HRS
+                  120 × 120 CM • 60 SEC
                 </span>
                 <span
                   style={{
@@ -750,13 +748,13 @@ export const HomePage: React.FC<HomePageProps> = ({
 
               <div className="photo-bento-content">
                 <span className="bento-eyebrow" style={{ marginBlockEnd: '0.35rem' }}>
-                  สนามฝึกซ้อมจริง
+                  สนามหลบสิ่งกีดขวาง 3–5 จุด
                 </span>
                 <h3 style={{ fontSize: '1.5rem', margin: '0 0 0.35rem' }}>
-                  ซ้อมและปรับจูนสูงสุด 3 ชม.
+                  อัตโนมัติในเวลา 1 นาที
                 </h3>
                 <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                  สร้างและดัดแปลงหุ่นยนต์ได้อิสระ ไม่จำกัดค่ายชุดหุ่นยนต์
+                  ใช้บอร์ด Arduino UNO R3 หรือ micro:bit จากชุดที่ผู้จัดเตรียมให้เท่านั้น
                 </p>
               </div>
             </div>
@@ -836,10 +834,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 }}
               >
                 {[
-                  { no: '01', title: 'รายงานตัว', desc: 'สวมเครื่องแบบ รับบัตร นำโน้ตบุ๊กมีแบตเข้าสนาม' },
-                  { no: '02', title: 'ซ้อมสนามจริง 3 ชม.', desc: 'ประกอบและทดสอบเฉพาะสนามที่กำหนดให้' },
-                  { no: '03', title: 'รอบที่ 1 & รอบลีก', desc: 'แข่งตามลำดับ รอคิวจนครบทุกทีมก่อนกลับโต๊ะ' },
-                  { no: '04', title: 'ปรับจูน & ชิงชนะเลิศ', desc: 'แก้ไขโปรแกรม แข่งรอบ 2 และสายทัวร์นาเมนต์' },
+                  { no: '01', title: 'รายงานตัว & ตรวจขนาด', desc: 'เช็คอินด้วยบัตรบาร์โค้ด รับชุดอุปกรณ์และตรวจกล่อง 25×25 ซม.' },
+                  { no: '02', title: 'เขียน / อัปโหลดโค้ด', desc: 'พัฒนาโปรแกรมลงบอร์ด Arduino UNO R3 หรือ micro:bit ตามเวลาที่กำหนด' },
+                  { no: '03', title: 'แข่งสะสมคะแนน 3 รอบ', desc: 'รอบละ 60 วินาที ร้อง Beep 1 ครั้งก่อนหลบสิ่งกีดขวางทุกจุด' },
+                  { no: '04', title: 'จัดอันดับ & Sudden Death', desc: 'คัดคะแนนรอบดีที่สุด หากเสมอกันตัดสินด้วยเวลา / รอบรอง / Sudden Death' },
                 ].map((step) => (
                   <div
                     key={step.no}
@@ -873,7 +871,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               >
                 <ShieldAlert size={18} style={{ flexShrink: 0 }} aria-hidden="true" />
                 <span>
-                  <strong>กฎเหล็ก:</strong> ปิดโทรศัพท์มือถือสนิทในสนาม ห้ามสื่อสารกับคนนอก และห้ามนำอุปกรณ์เข้า-ออกช่วงพักกลางวัน
+                  <strong>กฎเหล็ก:</strong> ห้ามใช้รีโมต/ไร้สาย ห้ามนำบอร์ดหรือเซนเซอร์ส่วนตัวติดเพิ่ม และห้ามอัปโหลดโค้ดใหม่ระหว่างรอบการแข่งขัน
                 </span>
               </div>
             </SpotlightCard>
@@ -898,9 +896,9 @@ export const HomePage: React.FC<HomePageProps> = ({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                   {[
-                    'สำเนาบัตรนักเรียน / บัตรประชาชนสมาชิกและโค้ช',
-                    'หนังสือรับรองสถานศึกษา / ยินยอมผู้ปกครอง (ถ้ามี)',
-                    'ภาพถ่ายหุ่นยนต์ปัจจุบัน หรือภาพร่างออกแบบ (ถ้ามี)',
+                    'สำเนาบัตรนักเรียน / บัตรนักศึกษาของสมาชิก (อายุ 16–20 ปี)',
+                    'หนังสือรับรองสถานศึกษา / ใบ ปพ.7 (ถ้ามี)',
+                    'คอมพิวเตอร์สำหรับเขียนโค้ด (รองรับ Arduino UNO R3 หรือ micro:bit)',
                   ].map((label, idx) => {
                     const checked = checkedDocs[idx];
                     return (

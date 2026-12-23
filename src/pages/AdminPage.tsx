@@ -36,6 +36,7 @@ import {
 import {
   broadcastScheduleEmailAdmin,
   clearStaffSession,
+  compareMissionScores,
   deleteTeamAdmin,
   exportScoresToCsv,
   exportTeamsToCsv,
@@ -190,12 +191,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   }, [teams, teamQuery, teamStatusFilter]);
 
   const rankedScores = useMemo(() => {
-    const sorted = [...recordScores].sort((a, b) => {
-      if (a.disqualified && !b.disqualified) return 1;
-      if (!a.disqualified && b.disqualified) return -1;
-      if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-      return (a.bestTimeSec ?? 999999) - (b.bestTimeSec ?? 999999);
-    });
+    const sorted = [...recordScores].sort(compareMissionScores);
     const q = scoreQuery.trim().toLowerCase();
     return sorted
       .map((s, idx) => ({ ...s, liveRank: s.disqualified ? null : idx + 1 }))
@@ -715,9 +711,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => openPrintableTeamSheet(filteredTeams)} disabled={filteredTeams.length === 0}>
               <Printer size={14} aria-hidden="true" /> พิมพ์ใบเซ็นชื่อ
             </button>
-            <button type="button" className="btn btn-dark btn-sm" onClick={handleAutoDrawGroups} disabled={teams.length === 0}>
-              <Shuffle size={14} aria-hidden="true" /> สุ่มแบ่งกลุ่ม League
-            </button>
           </div>
         </div>
 
@@ -983,10 +976,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', marginBlockEnd: '1rem' }}>
               <div>
                 <h2 style={{ fontSize: '1.2rem', margin: '0 0 0.25rem' }}>
-                  บันทึกคะแนนภารกิจ 2 รอบ &amp; อันดับสด (Record Game)
+                  บันทึกคะแนนภารกิจ 3 รอบ &amp; อันดับสด (Best of 3)
                 </h2>
                 <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
-                  กรอกคะแนนและเวลา (วินาที) ระบบจะจัดอันดับและอัปเดตหน้า Podium ให้อัตโนมัติ
+                  Beep +10 • หลบ +20 • Finish +30 + โบนัสเวลา • ชนล้ม -5 (ระบบคิดคะแนนสูงสุดและ Tie-break ให้อัตโนมัติ)
                 </p>
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
@@ -1016,6 +1009,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <th>รอบ 1 (วิ)</th>
                     <th>รอบ 2 (แต้ม)</th>
                     <th>รอบ 2 (วิ)</th>
+                    <th>รอบ 3 (แต้ม)</th>
+                    <th>รอบ 3 (วิ)</th>
+                    <th>SD (แต้ม)</th>
                     <th>สูงสุด</th>
                     <th>DQ</th>
                     <th>บันทึก</th>
@@ -1092,14 +1088,42 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           <input
                             type="number"
                             className="text-input mono"
-                            style={{ width: '5.5rem', minBlockSize: '2.35rem', padding: '0.3rem 0.6rem' }}
+                            style={{ width: '5rem', minBlockSize: '2.35rem', padding: '0.3rem 0.55rem' }}
                             value={d.round2TimeSec ?? ''}
                             onChange={(e) => setScoreField(s, 'round2TimeSec', e.target.value === '' ? null : Number(e.target.value))}
                           />
                         </td>
                         <td>
+                          <input
+                            type="number"
+                            className="text-input mono"
+                            style={{ width: '5rem', minBlockSize: '2.35rem', padding: '0.3rem 0.55rem' }}
+                            value={d.round3Score ?? ''}
+                            onChange={(e) => setScoreField(s, 'round3Score', e.target.value === '' ? null : Number(e.target.value))}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            className="text-input mono"
+                            style={{ width: '5rem', minBlockSize: '2.35rem', padding: '0.3rem 0.55rem' }}
+                            value={d.round3TimeSec ?? ''}
+                            onChange={(e) => setScoreField(s, 'round3TimeSec', e.target.value === '' ? null : Number(e.target.value))}
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            className="text-input mono"
+                            style={{ width: '4.6rem', minBlockSize: '2.35rem', padding: '0.3rem 0.5rem' }}
+                            placeholder="—"
+                            value={d.suddenDeathScore ?? ''}
+                            onChange={(e) => setScoreField(s, 'suddenDeathScore', e.target.value === '' ? null : Number(e.target.value))}
+                          />
+                        </td>
+                        <td>
                           <strong className="mono" style={{ color: 'var(--brand-red)', fontSize: '0.92rem' }}>
-                            {Math.max(d.round1Score ?? 0, d.round2Score ?? 0)}
+                            {Math.max(d.round1Score ?? 0, d.round2Score ?? 0, d.round3Score ?? 0)}
                           </strong>
                         </td>
                         <td>
@@ -1120,80 +1144,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   })}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          <div className="bento-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBlockEnd: '1rem' }}>
-              <h2 style={{ fontSize: '1.2rem', margin: 0 }}>อัปเดตสายทัวร์นาเมนต์ (Knockout)</h2>
-              <button type="button" className="btn btn-dark btn-sm" onClick={handleSaveArenaMatches}>
-                <Save size={14} aria-hidden="true" /> บันทึกสายทัวร์นาเมนต์
-              </button>
-            </div>
-            <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(17.5rem, 1fr))' }}>
-              {editableKnockout.map((slot, idx) => (
-                <div key={slot.id} style={{ padding: '1rem', borderRadius: '18px', background: 'var(--lg-glass-recessed)', border: '1px solid var(--lg-border-subtle)' }}>
-                  <div className="mono" style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: 8 }}>
-                    {slot.label}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 5rem', gap: 6, marginBottom: 6 }}>
-                    <input
-                      type="text"
-                      className="text-input"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.7rem' }}
-                      value={slot.teamAName}
-                      onChange={(e) => {
-                        const next = [...editableKnockout];
-                        next[idx] = { ...slot, teamAName: e.target.value };
-                        setEditableKnockout(next);
-                      }}
-                    />
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.5rem' }}
-                      placeholder="แต้ม"
-                      value={slot.scoreA ?? ''}
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? null : Number(e.target.value);
-                        const sb = slot.scoreB;
-                        const winnerSide = val !== null && sb !== null && val !== sb ? (val > sb ? 'A' : 'B') : null;
-                        const next = [...editableKnockout];
-                        next[idx] = { ...slot, scoreA: val, winnerSide };
-                        setEditableKnockout(next);
-                      }}
-                    />
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 5rem', gap: 6 }}>
-                    <input
-                      type="text"
-                      className="text-input"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.7rem' }}
-                      value={slot.teamBName}
-                      onChange={(e) => {
-                        const next = [...editableKnockout];
-                        next[idx] = { ...slot, teamBName: e.target.value };
-                        setEditableKnockout(next);
-                      }}
-                    />
-                    <input
-                      type="number"
-                      className="text-input mono"
-                      style={{ minBlockSize: '2.35rem', padding: '0.35rem 0.5rem' }}
-                      placeholder="แต้ม"
-                      value={slot.scoreB ?? ''}
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? null : Number(e.target.value);
-                        const sa = slot.scoreA;
-                        const winnerSide = sa !== null && val !== null && sa !== val ? (sa > val ? 'A' : 'B') : null;
-                        const next = [...editableKnockout];
-                        next[idx] = { ...slot, scoreB: val, winnerSide };
-                        setEditableKnockout(next);
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
 

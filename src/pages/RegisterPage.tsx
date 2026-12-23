@@ -60,6 +60,7 @@ const INITIAL_FORM: RegistrationPayload = {
   mentorPhone: '',
   mentorEmail: '',
   robotName: '',
+  boardType: 'Arduino UNO R3',
   attachmentMode: 'upload',
   driveFolderUrl: '',
   uploadedFiles: [],
@@ -154,13 +155,24 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
     if (targetStep === 1) {
       if (!form.members[0]?.fullName.trim()) nextErrors.member0 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 1';
-      if (!form.members[0]?.age?.trim()) nextErrors.member0Age = 'กรุณาระบุอายุ สมาชิกคนที่ 1';
+      const age0 = Number(form.members[0]?.age);
+      if (!form.members[0]?.age?.trim() || Number.isNaN(age0) || age0 < 16 || age0 > 20) {
+        nextErrors.member0Age = 'ระบุอายุระหว่าง 16–20 ปีตามเกณฑ์กติกา';
+      }
       if (!form.members[0]?.emergencyPhone.trim()) nextErrors.member0Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 1';
-      if (!form.members[1]?.fullName.trim()) nextErrors.member1 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 2';
-      if (!form.members[1]?.age?.trim()) nextErrors.member1Age = 'กรุณาระบุอายุ สมาชิกคนที่ 2';
-      if (!form.members[1]?.emergencyPhone.trim()) nextErrors.member1Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 2';
-      if (!form.mentorName.trim()) nextErrors.mentorName = 'กรุณาระบุชื่อ-นามสกุล อาจารย์ผู้ควบคุมทีม';
-      if (!form.mentorPhone.trim()) nextErrors.mentorPhone = 'กรุณาระบุเบอร์โทรศัพท์ผู้ควบคุมทีม';
+
+      form.members.slice(1).forEach((m, offset) => {
+        const idx = offset + 1;
+        if (m.fullName.trim()) {
+          const age = Number(m.age);
+          if (!m.age?.trim() || Number.isNaN(age) || age < 16 || age > 20) {
+            nextErrors[`member${idx}Age`] = `ระบุอายุสมาชิกคนที่ ${idx + 1} (16–20 ปี)`;
+          }
+          if (!m.emergencyPhone.trim()) {
+            nextErrors[`member${idx}Phone`] = `กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ ${idx + 1}`;
+          }
+        }
+      });
     }
 
     if (targetStep === 2) {
@@ -214,7 +226,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   };
 
   const removeMemberSlot = (idx: number) => {
-    if (form.members.length > 2 && idx >= 2) {
+    if (form.members.length > 1 && idx >= 1) {
       setForm((prev) => ({ ...prev, members: prev.members.filter((_, i) => i !== idx) }));
     }
   };
@@ -401,7 +413,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
   const readinessPct = Math.round(
     (([
       Boolean(form.teamName.trim() && form.school.trim() && form.email.trim()),
-      filledMembersCount >= 2 && Boolean(form.mentorName.trim()),
+      filledMembersCount >= 1,
       Boolean(form.robotName.trim()),
       (uploadLater || (form.uploadedFiles?.length || 0) > 0) &&
         form.consents.every(Boolean),
@@ -680,15 +692,15 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               tabIndex={-1}
               style={{ fontSize: '1.25rem', marginBlockEnd: '0.4rem' }}
             >
-              ส่วนที่ 2: สมาชิกในทีม (2–4 คน) &amp; ผู้ควบคุมทีม
+              ส่วนที่ 2: สมาชิกในทีม (ไม่เกิน 4 คน, อายุ 16–20 ปี) &amp; ผู้ควบคุมทีม
             </h2>
             <p style={{ fontSize: '0.86rem', color: 'var(--text-muted)', marginBlockEnd: '1.25rem' }}>
-              กรอกแยกช่องได้เลย ระบบจะจัดฟอร์แมตคั่นด้วย <code className="mono">|</code> ส่งเข้า Google Form ให้อัตโนมัติ
+              กรอกแยกช่องได้เลย ระบบจะจัดฟอร์แมตคั่นด้วย <code className="mono">|</code> ส่งเข้า Google Form ให้อัตโนมัติ (จะมีครูที่ปรึกษาหรือไม่ก็ได้)
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {form.members.map((m, idx) => {
-                const isReq = idx < 2;
+                const isReq = idx === 0;
                 return (
                   <div
                     key={idx}
@@ -773,12 +785,12 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
                         <input
                           id={`m-age-${idx}`}
                           type="number"
-                          min={12}
-                          max={30}
+                          min={16}
+                          max={20}
                           inputMode="numeric"
                           className="text-input mono"
                           style={{ background: '#ffffff' }}
-                          placeholder="เช่น 17"
+                          placeholder="16–20"
                           value={m.age || ''}
                           aria-invalid={Boolean(errors[`member${idx}Age`])}
                           onChange={(e) => updateMember(idx, 'age', e.target.value)}
@@ -850,16 +862,17 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
 
             <div style={{ marginBlockStart: '1.75rem', paddingBlockStart: '1.5rem', borderBlockStart: '1px solid var(--hairline)' }}>
               <h3 style={{ fontSize: '1.05rem', marginBlockEnd: '1rem' }}>
-                อาจารย์ผู้ควบคุมทีม / โค้ช (Mentor)
+                อาจารย์ผู้ควบคุมทีม / โค้ช (ถ้ามี — สูงสุด 1 ท่าน)
               </h3>
               <div className="field-group">
                 <label htmlFor="reg-mentorName" className="field-label">
-                  ชื่อ-นามสกุล ผู้ควบคุมทีม<span className="req-star">*</span>
+                  ชื่อ-นามสกุล ผู้ควบคุมทีม (ไม่บังคับ)
                 </label>
                 <input
                   id="reg-mentorName"
                   type="text"
                   className="text-input"
+                  placeholder="เว้นว่างได้หากไม่มีผู้ควบคุมทีม"
                   value={form.mentorName}
                   aria-invalid={Boolean(errors.mentorName)}
                   onChange={(e) => {
@@ -878,7 +891,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               <div className="form-grid-2">
                 <div className="field-group" style={{ marginBlockEnd: 0 }}>
                   <label htmlFor="reg-mentorPhone" className="field-label">
-                    เบอร์โทรศัพท์ผู้ควบคุมทีม<span className="req-star">*</span>
+                    เบอร์โทรศัพท์ผู้ควบคุมทีม (ถ้ามี)
                   </label>
                   <input
                     id="reg-mentorPhone"
@@ -952,12 +965,34 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               )}
             </div>
 
+            <div className="field-group">
+              <label htmlFor="reg-boardType" className="field-label">
+                บอร์ดควบคุมที่เลือกใช้ (ชุดผู้จัดเตรียมให้)<span className="req-star">*</span>
+              </label>
+              <select
+                id="reg-boardType"
+                className="select-input"
+                value={form.boardType || 'Arduino UNO R3'}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    boardType: e.target.value as 'Arduino UNO R3' | 'micro:bit',
+                  })
+                }
+              >
+                <option value="Arduino UNO R3">Arduino UNO R3</option>
+                <option value="micro:bit">micro:bit</option>
+              </select>
+              <span className="field-hint">ผู้จัดเตรียมชุดหุ่นยนต์และบอร์ดไว้ให้ตามกติกาข้อ 5.2 (ห้ามนำบอร์ด/เซนเซอร์ส่วนตัวติดเพิ่ม)</span>
+            </div>
+
             <div style={{ padding: '1.15rem', borderRadius: '18px', background: 'var(--bg-canvas)', fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-              <strong style={{ color: 'var(--text-primary)' }}>ความพร้อมทางเทคนิคก่อนลงสนาม:</strong>
+              <strong style={{ color: 'var(--text-primary)' }}>ความพร้อมทางเทคนิคตามกติกาใหม่:</strong>
               <ul style={{ margin: '0.45rem 0 0', paddingInlineStart: '1.2rem' }}>
-                <li>สร้างและดัดแปลงหุ่นยนต์ได้อิสระ ไม่จำกัดยี่ห้อชุดหุ่นยนต์</li>
-                <li>คลื่นสื่อสารไร้สายที่อนุญาต: Zigbee / Bluetooth / Wi-Fi / 2.4GHz (สมาร์ทโฟนบังคับต้องเปิดโหมดเครื่องบิน)</li>
-                <li>โน้ตบุ๊กที่ใช้ในสนามต้องมีแบตเตอรี่ในตัว</li>
+                <li>ขนาดหุ่นยนต์ไม่เกิน 25 × 25 ซม. (สูงไม่จำกัด) ลงกล่องตรวจขนาดได้ก่อนแข่ง</li>
+                <li>ทำงานอัตโนมัติ 100% ห้ามใช้รีโมตหรืออุปกรณ์ไร้สายทุกชนิด</li>
+                <li>เมื่อตรวจจับสิ่งกีดขวางต้องส่งเสียง Beep 1 ครั้ง (ดังในระยะ 1.5 ม.) ก่อนหลบไม่ให้ล้ม</li>
+                <li>ใช้แหล่งจ่ายไฟไม่เกิน 9V ตามชุดหุ่นยนต์ที่ผู้จัดเตรียมให้</li>
               </ul>
             </div>
           </div>
@@ -1055,7 +1090,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
               </div>
               {[
                 'ข้าพเจ้าและทีมงานขอรับรองว่าข้อมูลทั้งหมดเป็นความจริง และยินยอมปฏิบัติตามกติกาการแข่งขัน รวมถึงคำตัดสินของคณะกรรมการถือเป็นที่สิ้นสุด',
-                'ทีมงานจะปฏิบัติตามมาตรการความปลอดภัยอย่างเคร่งครัด (เช่น การจัดเก็บและชาร์จแบตเตอรี่ LiPo อย่างปลอดภัย ไม่ใช้อุปกรณ์ที่ก่อให้เกิดความเสียหายต่อสนามหรืออันตรายต่อผู้ร่วมงาน)',
+                'ทีมงานจะใช้งานชุดหุ่นยนต์และแหล่งจ่ายไฟ (ไม่เกิน 9V) ที่ผู้จัดเตรียมให้อย่างระมัดระวัง ไม่ดัดแปลงหรือทำให้สนามและสิ่งกีดขวางเสียหาย',
                 'ยินยอมให้ผู้จัดงานบันทึกภาพถ่ายและวิดีโอของสมาชิกและหุ่นยนต์ เพื่อใช้ในการเผยแพร่และประชาสัมพันธ์กิจกรรม',
               ].map((text, idx) => (
                 <label key={idx} className="checkbox-row">
