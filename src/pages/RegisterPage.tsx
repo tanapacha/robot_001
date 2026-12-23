@@ -156,8 +156,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     if (targetStep === 1) {
       if (!form.members[0]?.fullName.trim()) nextErrors.member0 = 'กรุณาระบุชื่อ-นามสกุล สมาชิกคนที่ 1';
       const age0 = Number(form.members[0]?.age);
-      if (!form.members[0]?.age?.trim() || Number.isNaN(age0) || age0 < 16 || age0 > 20) {
-        nextErrors.member0Age = 'ระบุอายุระหว่าง 16–20 ปีตามเกณฑ์กติกา';
+      if (!form.members[0]?.age?.trim() || Number.isNaN(age0) || age0 < 15 || age0 > 20) {
+        nextErrors.member0Age = 'ระบุอายุระหว่าง 15–20 ปีตามเกณฑ์กติกา';
       }
       if (!form.members[0]?.emergencyPhone.trim()) nextErrors.member0Phone = 'กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ 1';
 
@@ -165,8 +165,8 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
         const idx = offset + 1;
         if (m.fullName.trim()) {
           const age = Number(m.age);
-          if (!m.age?.trim() || Number.isNaN(age) || age < 16 || age > 20) {
-            nextErrors[`member${idx}Age`] = `ระบุอายุสมาชิกคนที่ ${idx + 1} (16–20 ปี)`;
+          if (!m.age?.trim() || Number.isNaN(age) || age < 15 || age > 20) {
+            nextErrors[`member${idx}Age`] = `ระบุอายุสมาชิกคนที่ ${idx + 1} (15–20 ปี)`;
           }
           if (!m.emergencyPhone.trim()) {
             nextErrors[`member${idx}Phone`] = `กรุณาระบุเบอร์ฉุกเฉิน สมาชิกคนที่ ${idx + 1}`;
@@ -785,12 +785,12 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
                         <input
                           id={`m-age-${idx}`}
                           type="number"
-                          min={16}
+                          min={15}
                           max={20}
                           inputMode="numeric"
                           className="text-input mono"
                           style={{ background: '#ffffff' }}
-                          placeholder="16–20"
+                          placeholder="15–20"
                           value={m.age || ''}
                           aria-invalid={Boolean(errors[`member${idx}Age`])}
                           onChange={(e) => updateMember(idx, 'age', e.target.value)}

@@ -12,6 +12,7 @@ import {
   Phone,
   ShieldAlert,
   Trophy,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -463,39 +464,46 @@ export const HomePage: React.FC<HomePageProps> = ({
                         margin: '0 0 0.65rem',
                       }}
                     >
-                      ประกาศรับสมัคร EDU ZERO ERROR ภารกิจไร้พลาด
+                      ประกาศรับสมัคร EDU ZERO ERROR ภารกิจไร้พลาด #1
                     </h2>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.96rem', margin: '0 0 1.25rem' }}>
-                      “เรียนรู้ สร้างสรรค์ นวัตกรรม สู่อนาคตที่ยั่งยืน” — งานเปิดบ้านวิชาการ คณะครุศาสตร์ มหาวิทยาลัยนครพนม
+                      “เรียนรู้ สร้างสรรค์ นวัตกรรม สู่อนาคตที่ยั่งยืน” — งานแห่งการเรียนรู้ สู่อนาคตที่ยั่งยืน คณะครุศาสตร์ มหาวิทยาลัยนครพนม
                     </p>
 
                     <div className="poster-highlights">
                       <div className="poster-highlight-item">
                         <Calendar size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
-                          <div className="poster-hl-label">วันแข่งขัน</div>
-                          <div className="poster-hl-val">18 มกราคม 2027 (พ.ศ. 2570)</div>
+                          <div className="poster-hl-label">วันและเวลาแข่งขัน</div>
+                          <div className="poster-hl-val">18 มกราคม 2570 • เวลา 08.30 – 16.30 น.</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
                         <MapPin size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">สถานที่จัดการแข่งขัน</div>
-                          <div className="poster-hl-val">หอประชุมวชิรบพิตร มหาวิทยาลัยนครพนม</div>
+                          <div className="poster-hl-val">หอประชุมวชิรบพิตร ห้องประชุมโขงนคร มหาวิทยาลัยนครพนม</div>
+                        </div>
+                      </div>
+                      <div className="poster-highlight-item">
+                        <Users size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
+                        <div>
+                          <div className="poster-hl-label">รุ่นการแข่งขัน</div>
+                          <div className="poster-hl-val">รุ่น U19 (อายุ 15–19 ปี • ชั้นมัธยมศึกษาตอนปลาย หรือ ปวช.)</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
                         <Trophy size={17} style={{ color: 'var(--brand-amber)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">รางวัลการแข่งขัน</div>
-                          <div className="poster-hl-val">เงินรางวัล 1,500 / 1,000 / 700 / 500 บาท + เกียรติบัตร</div>
+                          <div className="poster-hl-val">เงินรางวัลรวม 4,000 บาท พร้อมเกียรติบัตร</div>
                         </div>
                       </div>
                       <div className="poster-highlight-item">
                         <Phone size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">สอบถามรายละเอียดเพิ่มเติม</div>
-                          <div className="poster-hl-val">FB: Computer Education NPU Thailand • โทร. 061-429-0364 (พลอย)</div>
+                          <div className="poster-hl-val">เพจเฟซบุ๊ก Computer Education NPU Thailand • โทร. 098-805-5758 (ผู้ติดต่อประสานงาน)</div>
                         </div>
                       </div>
                     </div>
