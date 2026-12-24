@@ -431,8 +431,24 @@ export async function registerTeamSubmission(payload: RegistrationPayload): Prom
   const currentTeams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
   const currentScores = readLocal<MissionRecordScore[]>(LS_SCORES_KEY, []);
 
-  const nextIndex = currentTeams.length + 1;
-  const teamCode = `CE70-${String(nextIndex).padStart(3, '0')}`;
+  const usedCodes = new Set<string>();
+  let maxTeamNum = 0;
+  for (const code of [...currentTeams.map((t) => t.teamCode), ...currentScores.map((s) => s.teamCode)]) {
+    const normalized = String(code || '').trim().toUpperCase();
+    if (!normalized) continue;
+    usedCodes.add(normalized);
+    const match = normalized.match(/^CE70-(\d+)$/);
+    if (match) {
+      const num = parseInt(match[1], 10);
+      if (!Number.isNaN(num) && num > maxTeamNum) maxTeamNum = num;
+    }
+  }
+  let nextIndex = maxTeamNum + 1;
+  let teamCode = `CE70-${String(nextIndex).padStart(3, '0')}`;
+  while (usedCodes.has(teamCode)) {
+    nextIndex += 1;
+    teamCode = `CE70-${String(nextIndex).padStart(3, '0')}`;
+  }
   const validMembers = payload.members.filter((m) => m.fullName.trim() !== '');
 
   const newTeam: RegisteredTeam = {
