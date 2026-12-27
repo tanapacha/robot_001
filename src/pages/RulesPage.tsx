@@ -68,7 +68,7 @@ export const RulesPage: React.FC<RulesPageProps> = ({ onNavigate }) => {
         eyebrow="OFFICIAL RULEBOOK"
         title="กติกาและมาตรฐานการแข่งขัน"
         subtitle="สรุปข้อปฏิบัติสำคัญก่อนลงสนาม อ่านเข้าใจใน 1 นาที พร้อมเอกสารระเบียบการฉบับเต็ม"
-        bannerImageSrc="./bento-arena.jpg"
+        bannerImageSrc="./bento-arena.webp"
         actions={
           <>
             <a

@@ -26,6 +26,8 @@ const LS_SCORES_KEY = 'cenpu_robotics_scores_v1';
 const LS_LEAGUE_KEY = 'cenpu_robotics_league_v1';
 const LS_KNOCKOUT_KEY = 'cenpu_robotics_knockout_v1';
 const LS_APPEALS_KEY = 'cenpu_robotics_appeals_v1';
+const LS_PUBLIC_SWR_KEY = 'cenpu_public_swr_v1';
+const PUBLIC_SWR_TTL_MS = 15 * 60 * 1000; // 15 minutes staleness threshold (always refreshes in background)
 const SS_STAFF_SESSION_KEY = 'edu_zero_error_staff_session_v1';
 const SS_LOGIN_LOCK_KEY = 'edu_zero_error_login_lock_v1';
 const SESSION_IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes inactivity timeout
@@ -38,7 +40,11 @@ export function getStaffSession(): StaffSession | null {
     const raw = sessionStorage.getItem(SS_STAFF_SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StaffSession;
-    if (!parsed || !parsed.adminKey) return null;
+    // บังคับเก็บเฉพาะ Signed HMAC Session Token (v1.*) เท่านั้น ไม่ยอมรับรหัสผ่านดิบใน sessionStorage
+    if (!parsed || !parsed.adminKey || !parsed.adminKey.startsWith('v1.')) {
+      sessionStorage.removeItem(SS_STAFF_SESSION_KEY);
+      return null;
+    }
     const now = Date.now();
     if (parsed.expiresAt && now > parsed.expiresAt) {
       sessionStorage.removeItem(SS_STAFF_SESSION_KEY);
@@ -51,6 +57,12 @@ export function getStaffSession(): StaffSession | null {
     return parsed;
   } catch {
     return null;
+  }
+}
+
+function handleSessionExpiredResponse(data: unknown): void {
+  if (data && typeof data === 'object' && (data as { sessionExpired?: boolean }).sessionExpired) {
+    clearStaffSession();
   }
 }
 
@@ -168,12 +180,19 @@ export function isRegistrationOpenNow(cfg: CompetitionConfig): boolean {
   return true;
 }
 
-export function getConfig(): CompetitionConfig {
-  const envScriptUrl =
+export function getPinnedScriptUrl(): string {
+  const envUrl = String(
     (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_GOOGLE_SCRIPT_URL ||
-    DEFAULT_SCRIPT_URL;
+      DEFAULT_SCRIPT_URL
+  ).trim();
+  return isAllowedScriptUrl(envUrl) ? envUrl : DEFAULT_SCRIPT_URL;
+}
+
+export function getConfig(): CompetitionConfig {
+  // ล็อก scriptUrl ไว้กับค่าที่กำหนดตอน Build (.env) เสมอ เพื่อป้องกันการแก้ localStorage ขโมย Token/รหัสผ่าน
+  const pinnedScriptUrl = getPinnedScriptUrl();
   const defaultConfig: CompetitionConfig = {
-    scriptUrl: envScriptUrl,
+    scriptUrl: pinnedScriptUrl,
     registrationOpen: true,
     closeAtIso: DEFAULT_REGISTRATION_CLOSE_ISO,
     deadlineText: 'เปิดรับสมัครตั้งแต่วันนี้ – 15 มกราคม 2570 (เวลา 23:59 น.)',
@@ -184,11 +203,10 @@ export function getConfig(): CompetitionConfig {
     const raw = localStorage.getItem(LS_CONFIG_KEY);
     if (!raw) return defaultConfig;
     const parsed = JSON.parse(raw) as Partial<CompetitionConfig>;
-    const candidateUrl = String(parsed.scriptUrl || '').trim();
     return {
       ...defaultConfig,
       ...parsed,
-      scriptUrl: isAllowedScriptUrl(candidateUrl) ? candidateUrl : envScriptUrl,
+      scriptUrl: pinnedScriptUrl,
     };
   } catch {
     return defaultConfig;
@@ -198,7 +216,7 @@ export function getConfig(): CompetitionConfig {
 export function saveConfig(cfg: CompetitionConfig): void {
   const safeCfg: CompetitionConfig = {
     ...cfg,
-    scriptUrl: isAllowedScriptUrl(cfg.scriptUrl) ? cfg.scriptUrl.trim() : DEFAULT_SCRIPT_URL,
+    scriptUrl: getPinnedScriptUrl(),
   };
   localStorage.setItem(LS_CONFIG_KEY, JSON.stringify(safeCfg));
 }
@@ -207,14 +225,8 @@ export async function saveConfigAdmin(
   adminKey: string,
   cfg: CompetitionConfig
 ): Promise<{ ok: boolean; error?: string }> {
-  if (cfg.scriptUrl.trim() && !isAllowedScriptUrl(cfg.scriptUrl)) {
-    return {
-      ok: false,
-      error: 'URL ไม่ปลอดภัย — อนุญาตเฉพาะ https://script.google.com/macros/s/.../exec เท่านั้น',
-    };
-  }
-  saveConfig(cfg);
-  const safeUrl = isAllowedScriptUrl(cfg.scriptUrl) ? cfg.scriptUrl.trim() : DEFAULT_SCRIPT_URL;
+  const safeUrl = getPinnedScriptUrl();
+  saveConfig({ ...cfg, scriptUrl: safeUrl });
   if (safeUrl) {
     try {
       const res = await fetch(safeUrl, {
@@ -222,12 +234,14 @@ export async function saveConfigAdmin(
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'saveConfig',
+          sessionToken: adminKey,
           adminKey,
           staffCode: getActiveStaffCode(),
           config: { ...cfg, scriptUrl: safeUrl },
         }),
       });
       const data = await res.json();
+      handleSessionExpiredResponse(data);
       return { ok: Boolean(data && data.ok), error: data?.error };
     } catch {
       return { ok: false, error: 'ไม่สามารถเชื่อมต่อ Google Apps Script ได้' };
@@ -309,6 +323,109 @@ export async function submitDirectToGoogleForm(
   }
 }
 
+export interface CachedPublicBundle {
+  savedAt: number;
+  isStale: boolean;
+  teams: RegisteredTeam[];
+  recordScores: MissionRecordScore[];
+  remoteConfig?: Partial<CompetitionConfig>;
+}
+
+interface StoredPublicSwrPayload {
+  v: 1;
+  savedAt: number;
+  teams: RegisteredTeam[];
+  recordScores: MissionRecordScore[];
+  remoteConfig?: Partial<CompetitionConfig>;
+}
+
+function sanitizeTeamForPublicCache(team: RegisteredTeam): RegisteredTeam {
+  return {
+    id: team.id,
+    teamCode: team.teamCode,
+    submittedAt: team.submittedAt,
+    teamName: team.teamName,
+    school: team.school,
+    district: team.district,
+    province: team.province,
+    category: team.category,
+    robotName: team.robotName,
+    boardType: team.boardType,
+    memberCount: team.memberCount,
+    mentorName: team.mentorName,
+    status: team.status,
+    statusNote: team.statusNote,
+    group: team.group,
+  };
+}
+
+function sanitizeRemoteConfigForPublicCache(
+  remoteConfig?: Partial<CompetitionConfig>
+): Partial<CompetitionConfig> | undefined {
+  if (!remoteConfig || typeof remoteConfig !== 'object') return undefined;
+  const clean: Partial<CompetitionConfig> = {};
+  if (typeof remoteConfig.registrationOpen === 'boolean') {
+    clean.registrationOpen = remoteConfig.registrationOpen;
+  }
+  if (typeof remoteConfig.closeAtIso === 'string') {
+    clean.closeAtIso = remoteConfig.closeAtIso;
+  }
+  if (typeof remoteConfig.deadlineText === 'string') {
+    clean.deadlineText = remoteConfig.deadlineText;
+  }
+  if (typeof remoteConfig.venueText === 'string') {
+    clean.venueText = remoteConfig.venueText;
+  }
+  if (typeof remoteConfig.announcementBanner === 'string') {
+    clean.announcementBanner = remoteConfig.announcementBanner;
+  }
+  return Object.keys(clean).length > 0 ? clean : undefined;
+}
+
+export function getCachedPublicBundle(): CachedPublicBundle | null {
+  try {
+    const raw = localStorage.getItem(LS_PUBLIC_SWR_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StoredPublicSwrPayload>;
+    if (
+      !parsed ||
+      parsed.v !== 1 ||
+      !Array.isArray(parsed.teams) ||
+      !Array.isArray(parsed.recordScores)
+    ) {
+      return null;
+    }
+    const savedAt = typeof parsed.savedAt === 'number' ? parsed.savedAt : 0;
+    const isStale = Date.now() - savedAt > PUBLIC_SWR_TTL_MS;
+    return {
+      savedAt,
+      isStale,
+      teams: parsed.teams.map(sanitizeTeamForPublicCache),
+      recordScores: parsed.recordScores,
+      remoteConfig: sanitizeRemoteConfigForPublicCache(parsed.remoteConfig),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedPublicBundle(
+  bundle: Pick<CompetitionBundle, 'teams' | 'recordScores' | 'remoteConfig'>
+): void {
+  try {
+    const payload: StoredPublicSwrPayload = {
+      v: 1,
+      savedAt: Date.now(),
+      teams: (bundle.teams || []).map(sanitizeTeamForPublicCache),
+      recordScores: bundle.recordScores || [],
+      remoteConfig: sanitizeRemoteConfigForPublicCache(bundle.remoteConfig),
+    };
+    localStorage.setItem(LS_PUBLIC_SWR_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
 export interface CompetitionBundle {
   teams: RegisteredTeam[];
   recordScores: MissionRecordScore[];
@@ -328,13 +445,14 @@ export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promi
   if (cfg.scriptUrl.trim() && isAllowedScriptUrl(cfg.scriptUrl)) {
     try {
       let res: Response;
-      if (adminKey) {
-        // Send staff/admin credentials strictly in POST body (never in URL query parameters)
+      if (adminKey && adminKey.startsWith('v1.')) {
+        // Send signed HMAC session token strictly in POST body (never in URL query parameters)
         res = await fetch(cfg.scriptUrl.trim(), {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'getAdminData',
+            sessionToken: adminKey,
             adminKey,
             staffCode: staffCode || getActiveStaffCode(),
           }),
@@ -344,9 +462,16 @@ export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promi
         url.searchParams.set('action', 'publicData');
         res = await fetch(url.toString(), { method: 'GET' });
       }
-      const data = await res.json();
+      let data = await res.json();
+      if (adminKey && data && !data.ok && data.sessionExpired) {
+        handleSessionExpiredResponse(data);
+        const pubUrl = new URL(cfg.scriptUrl.trim());
+        pubUrl.searchParams.set('action', 'publicData');
+        const pubRes = await fetch(pubUrl.toString(), { method: 'GET' });
+        data = await pubRes.json();
+      }
       if (data && data.ok) {
-        return {
+        const result: CompetitionBundle = {
           teams: data.teams || [],
           recordScores: data.recordScores || [],
           leagueMatches: data.leagueMatches || [],
@@ -359,6 +484,8 @@ export async function fetchCompetitionData(adminKey = '', staffCode = ''): Promi
           emailQuota: typeof data.emailQuota === 'number' ? data.emailQuota : null,
           remoteConfig: data.config || undefined,
         };
+        saveCachedPublicBundle(result);
+        return result;
       }
     } catch {
       // Fallback cleanly to local storage if offline or URL invalid
@@ -523,6 +650,15 @@ export async function verifyAdminPasscode(
     };
   }
 
+  const cleanUser = staffCode.trim();
+  const cleanPass = adminKey.trim();
+  if (!cleanUser || !cleanPass) {
+    return {
+      ok: false,
+      error: 'กรุณาระบุชื่อผู้ใช้และรหัสผ่านให้ครบถ้วน',
+    };
+  }
+
   const cfg = getConfig();
   if (!cfg.scriptUrl.trim() || !isAllowedScriptUrl(cfg.scriptUrl)) {
     return {
@@ -537,17 +673,22 @@ export async function verifyAdminPasscode(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'verifyAdmin',
-        adminKey: adminKey.trim(),
-        staffCode: staffCode.trim(),
+        adminKey: cleanPass,
+        staffCode: cleanUser,
       }),
     });
     const data = await res.json();
-    if (data && data.ok) {
+    if (
+      data &&
+      data.ok &&
+      typeof data.sessionToken === 'string' &&
+      data.sessionToken.startsWith('v1.')
+    ) {
       clearLoginFailures();
       const isAdmin = Boolean(data.isAdmin);
       return {
         ok: true,
-        sessionToken: typeof data.sessionToken === 'string' ? data.sessionToken : undefined,
+        sessionToken: data.sessionToken,
         expiresAt: typeof data.expiresAt === 'number' ? data.expiresAt : undefined,
         staffCode: data.staffCode || 'ADMIN',
         username: data.username || (data.staffCode || 'admin').toLowerCase(),
@@ -593,9 +734,10 @@ export async function addStaffMemberAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'addStaffMember', adminKey, staffCode: getActiveStaffCode(), staff }),
+      body: JSON.stringify({ action: 'addStaffMember', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), staff }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     if (data && data.ok) return { ok: true, staff: data.staff };
     return { ok: false, error: data?.error || 'เพิ่มรายชื่อสตาฟไม่สำเร็จ' };
   } catch (err) {
@@ -615,9 +757,10 @@ export async function deleteStaffMemberAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'deleteStaffMember', adminKey, actorStaffCode: getActiveStaffCode(), staffCode }),
+      body: JSON.stringify({ action: 'deleteStaffMember', sessionToken: adminKey, adminKey, actorStaffCode: getActiveStaffCode(), staffCode }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return { ok: Boolean(data && data.ok), error: data?.error };
   } catch (err) {
     return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
@@ -639,9 +782,10 @@ export async function updateTeamAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'updateTeamStatus', adminKey, staffCode: getActiveStaffCode(), teamCode, ...patch }),
+      body: JSON.stringify({ action: 'updateTeamStatus', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), teamCode, ...patch }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return {
       ok: Boolean(data && data.ok),
       emailSent: Boolean(data && data.emailSent),
@@ -664,9 +808,10 @@ export async function deleteTeamAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'deleteTeam', adminKey, staffCode: getActiveStaffCode(), teamCode }),
+      body: JSON.stringify({ action: 'deleteTeam', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), teamCode }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return { ok: Boolean(data && data.ok), error: data?.error };
   }
   const teams = readLocal<RegisteredTeam[]>(LS_TEAMS_KEY, []);
@@ -692,6 +837,7 @@ export async function broadcastScheduleEmailAdmin(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'broadcastScheduleEmail',
+        sessionToken: adminKey,
         adminKey,
         staffCode: getActiveStaffCode(),
         subject,
@@ -699,6 +845,7 @@ export async function broadcastScheduleEmailAdmin(
       }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     if (data && data.ok) {
       return {
         ok: true,
@@ -770,9 +917,10 @@ export async function updateMissionRecordAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'updateRecordScore', adminKey, staffCode: getActiveStaffCode(), score: normalized }),
+      body: JSON.stringify({ action: 'updateRecordScore', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), score: normalized }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return Boolean(data && data.ok);
   }
 
@@ -795,9 +943,10 @@ export async function saveArenaStateAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'saveArenaState', adminKey, staffCode: getActiveStaffCode(), leagueMatches, knockoutSlots }),
+      body: JSON.stringify({ action: 'saveArenaState', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), leagueMatches, knockoutSlots }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return Boolean(data && data.ok);
   }
 
@@ -1012,12 +1161,14 @@ export async function checkInBadgeAdmin(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'checkInBadge',
+        sessionToken: adminKey,
         adminKey,
         staffCode: getActiveStaffCode(),
         badgeCode: cleanCode,
       }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     if (data && data.ok) {
       return {
         ok: true,
@@ -1049,12 +1200,14 @@ export async function uncheckInBadgeAdmin(
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         action: 'uncheckInBadge',
+        sessionToken: adminKey,
         adminKey,
         staffCode: getActiveStaffCode(),
         badgeCode: cleanCode,
       }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return { ok: Boolean(data && data.ok), error: data?.error };
   } catch (err) {
     return { ok: false, error: `เชื่อมต่อระบบไม่สำเร็จ: ${String(err)}` };
@@ -1095,7 +1248,10 @@ export function fileToBase64(file: File): Promise<string> {
   });
 }
 
-export async function testBackendConnection(scriptUrl: string): Promise<{
+export async function testBackendConnection(
+  scriptUrl: string,
+  adminToken = ''
+): Promise<{
   ok: boolean;
   sheetName?: string;
   rootDriveFolderUrl?: string;
@@ -1111,11 +1267,26 @@ export async function testBackendConnection(scriptUrl: string): Promise<{
       error: 'URL ไม่ถูกต้องหรือไม่ปลอดภัย — อนุญาตเฉพาะ https://script.google.com/macros/s/.../exec เท่านั้น',
     };
   }
+  const effectiveToken = adminToken || getStaffSession()?.adminKey || '';
+  if (!effectiveToken || !effectiveToken.startsWith('v1.')) {
+    return {
+      ok: false,
+      error: 'กรุณาเข้าสู่ระบบผู้ดูแลระบบก่อนทดสอบการเชื่อมต่อ',
+    };
+  }
   try {
-    const url = new URL(trimmed);
-    url.searchParams.set('action', 'ping');
-    const res = await fetch(url.toString(), { method: 'GET' });
+    const res = await fetch(trimmed, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'ping',
+        sessionToken: effectiveToken,
+        adminKey: effectiveToken,
+        staffCode: getActiveStaffCode(),
+      }),
+    });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     if (data && data.ok) {
       return {
         ok: true,
@@ -1139,9 +1310,10 @@ export async function updateAppealStatusAdmin(
     const res = await fetch(cfg.scriptUrl.trim(), {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action: 'updateAppealStatus', adminKey, staffCode: getActiveStaffCode(), appealId, status }),
+      body: JSON.stringify({ action: 'updateAppealStatus', sessionToken: adminKey, adminKey, staffCode: getActiveStaffCode(), appealId, status }),
     });
     const data = await res.json();
+    handleSessionExpiredResponse(data);
     return Boolean(data && data.ok);
   }
 

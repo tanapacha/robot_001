@@ -2,7 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 const PRODUCTION_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com; base-uri 'self'; form-action 'self' https://docs.google.com; object-src 'none';";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://docs.google.com; base-uri 'self'; form-action 'self' https://docs.google.com; object-src 'none'; upgrade-insecure-requests;";
 
 function injectProductionCspPlugin(): Plugin {
   return {
@@ -22,6 +22,32 @@ export default defineConfig({
   plugins: [react(), injectProductionCspPlugin()],
   build: {
     sourcemap: false,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, '/');
+          if (!normalizedId.includes('/node_modules/')) return undefined;
+          if (
+            normalizedId.includes('/node_modules/react/') ||
+            normalizedId.includes('/node_modules/react-dom/') ||
+            normalizedId.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normalizedId.includes('/node_modules/lucide-react/')) {
+            return 'vendor-icons';
+          }
+          if (
+            normalizedId.includes('/node_modules/qrcode/') ||
+            normalizedId.includes('/node_modules/jsbarcode/') ||
+            normalizedId.includes('/node_modules/jsqr/')
+          ) {
+            return 'vendor-qr-barcode';
+          }
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     headers: {

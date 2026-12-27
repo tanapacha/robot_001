@@ -116,9 +116,11 @@ export const InteractiveRobotStage: React.FC<InteractiveRobotStageProps> = ({
 
           {/* Studio Robot Centerpiece */}
           <img
-            src="./hero-robot.jpg"
+            src="./hero-robot.webp"
             alt="หุ่นยนต์แข่งขันแบบภารกิจ สาขาวิชาคอมพิวเตอร์ศึกษา มหาวิทยาลัยนครพนม"
             className="hardware-stage-img-v4"
+            fetchPriority="high"
+            decoding="async"
           />
 
           {/* Interactive Hardware Hotspot Pins */}

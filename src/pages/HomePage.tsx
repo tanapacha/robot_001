@@ -57,11 +57,17 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [countdown, setCountdown] = useState(computeCountdown);
   const posterDialogRef = useRef<HTMLDialogElement>(null);
   const [activePoster, setActivePoster] = useState<'competition' | 'seminar'>('competition');
+  const [isPosterOpen, setIsPosterOpen] = useState(false);
   const [checkedDocs, setCheckedDocs] = useState<[boolean, boolean, boolean]>([
     false,
     false,
     false,
   ]);
+
+  const openPosterDialog = () => {
+    setIsPosterOpen(true);
+    posterDialogRef.current?.showModal();
+  };
 
   useEffect(() => {
     const id = window.setInterval(() => setCountdown(computeCountdown()), 1000);
@@ -104,9 +110,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="keynote-stage-header" data-reveal="">
             <div className="host-ribbon">
               <div className="host-ribbon-logos">
-                <img src="./logos/edu-npu-logo.png" alt="คณะครุศาสตร์ ม.นครพนม" />
+                <img src="./logos/edu-npu-logo.png" alt="คณะครุศาสตร์ ม.นครพนม" decoding="async" />
                 <span className="brand-divider" aria-hidden="true" style={{ height: '1.15rem' }} />
-                <img src="./logos/ce-npu-logo.png" alt="สาขาวิชาคอมพิวเตอร์ศึกษา ม.นครพนม" />
+                <img src="./logos/ce-npu-logo.png" alt="สาขาวิชาคอมพิวเตอร์ศึกษา ม.นครพนม" decoding="async" />
               </div>
               <span className="host-ribbon-text">
                 สาขาวิชาคอมพิวเตอร์ศึกษา • คณะครุศาสตร์ ม.นครพนม
@@ -437,17 +443,19 @@ export const HomePage: React.FC<HomePageProps> = ({
               <button
                 type="button"
                 className="poster-frame-glass"
-                onClick={() => posterDialogRef.current?.showModal()}
+                onClick={openPosterDialog}
                 aria-label="คลิกเพื่อขยายดูโปสเตอร์ประชาสัมพันธ์ขนาดเต็ม"
               >
                 <img
-                  src={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
+                  src={activePoster === 'competition' ? './poster-official-2570.webp' : './poster-seminar.webp'}
                   alt={
                     activePoster === 'competition'
                       ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027 คณะครุศาสตร์ ม.นครพนม'
                       : 'โปสเตอร์เชิญเข้าร่วมสัมมนาวิชาการและการแข่งขันทักษะด้านหุ่นยนต์และระบบอัตโนมัติ'
                   }
                   className="poster-showcase-img"
+                  loading="lazy"
+                  decoding="async"
                 />
                 <span className="poster-zoom-pill">
                   <Maximize2 size={14} aria-hidden="true" />
@@ -572,17 +580,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    onClick={() => posterDialogRef.current?.showModal()}
+                    onClick={openPosterDialog}
                   >
                     <Maximize2 size={16} aria-hidden="true" />
                     ดูโปสเตอร์เต็มจอ
                   </button>
                   <a
-                    href={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
+                    href={activePoster === 'competition' ? './poster-official-2570.webp' : './poster-seminar.webp'}
                     download={
                       activePoster === 'competition'
-                        ? 'CE-NPU-Robotics-2027-Poster.jpg'
-                        : 'CE-NPU-Robotics-2027-Seminar-Poster.jpg'
+                        ? 'CE-NPU-Robotics-2027-Poster.webp'
+                        : 'CE-NPU-Robotics-2027-Seminar-Poster.webp'
                     }
                     className="btn btn-glass-dark"
                   >
@@ -601,6 +609,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         ref={posterDialogRef}
         className="app-dialog poster-lightbox-dialog"
         aria-label="โปสเตอร์ประชาสัมพันธ์ขนาดเต็ม"
+        onClose={() => setIsPosterOpen(false)}
         onClick={(e) => {
           if (e.target === posterDialogRef.current) posterDialogRef.current?.close();
         }}
@@ -613,11 +622,11 @@ export const HomePage: React.FC<HomePageProps> = ({
           </strong>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <a
-              href={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
+              href={activePoster === 'competition' ? './poster-official-2570.webp' : './poster-seminar.webp'}
               download={
                 activePoster === 'competition'
-                  ? 'CE-NPU-Robotics-2027-Poster.jpg'
-                  : 'CE-NPU-Robotics-2027-Seminar-Poster.jpg'
+                  ? 'CE-NPU-Robotics-2027-Poster.webp'
+                  : 'CE-NPU-Robotics-2027-Seminar-Poster.webp'
               }
               className="btn btn-secondary btn-sm"
             >
@@ -635,15 +644,18 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </div>
         <div style={{ padding: '1rem', textAlign: 'center', maxHeight: '82vh', overflow: 'auto' }}>
-          <img
-            src={activePoster === 'competition' ? './poster-official-2570.jpg' : './poster-seminar.jpg'}
-            alt={
-              activePoster === 'competition'
-                ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027'
-                : 'โปสเตอร์เชิญเข้าร่วมสัมมนาวิชาการด้านหุ่นยนต์และระบบอัตโนมัติ'
-            }
-            style={{ maxWidth: '100%', maxHeight: '76vh', borderRadius: 16, objectFit: 'contain' }}
-          />
+          {isPosterOpen && (
+            <img
+              src={activePoster === 'competition' ? './poster-official-2570.webp' : './poster-seminar.webp'}
+              alt={
+                activePoster === 'competition'
+                  ? 'โปสเตอร์ประชาสัมพันธ์ EDU ZERO ERROR ภารกิจไร้พลาด EDU Open House 2027'
+                  : 'โปสเตอร์เชิญเข้าร่วมสัมมนาวิชาการด้านหุ่นยนต์และระบบอัตโนมัติ'
+              }
+              decoding="async"
+              style={{ maxWidth: '100%', maxHeight: '76vh', borderRadius: 16, objectFit: 'contain' }}
+            />
+          )}
         </div>
       </dialog>
 
@@ -678,7 +690,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={() => onNavigate('scoreboard')}
               style={{ cursor: 'pointer' }}
             >
-              <img src="./bento-trophy.jpg" alt="" className="photo-bento-bg" />
+              <img src="./bento-trophy.webp" alt="" className="photo-bento-bg" loading="lazy" decoding="async" />
               <div className="photo-bento-scrim" />
 
               <div className="photo-bento-content" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -732,7 +744,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               onClick={() => onNavigate('rules')}
               style={{ cursor: 'pointer' }}
             >
-              <img src="./bento-arena.jpg" alt="" className="photo-bento-bg" />
+              <img src="./bento-arena.webp" alt="" className="photo-bento-bg" loading="lazy" decoding="async" />
               <div className="photo-bento-scrim photo-bento-scrim-light" />
 
               <div className="photo-bento-content" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -1093,7 +1105,7 @@ export const HomePage: React.FC<HomePageProps> = ({
 
           {/* ACT 4: FLAGSHIP CLOSING CTA BANNER */}
           <div className="closing-cta-banner" data-reveal="">
-            <img src="./bento-trophy.jpg" alt="" className="closing-cta-bg" />
+            <img src="./bento-trophy.webp" alt="" className="closing-cta-bg" loading="lazy" decoding="async" />
             <div className="closing-cta-scrim" />
             <div style={{ position: 'relative', zIndex: 2, maxWidth: '38rem' }}>
               <span className="bento-eyebrow">

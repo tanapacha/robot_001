@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   FileText,
@@ -22,17 +22,86 @@ import {
   RegisteredTeam,
   StaffMember,
 } from './types';
-import { fetchCompetitionData, getConfig, getStaffSession } from './services/competitionService';
+import {
+  CachedPublicBundle,
+  fetchCompetitionData,
+  getCachedPublicBundle,
+  getConfig,
+  getStaffSession,
+} from './services/competitionService';
 import { LineQrDialog } from './components/LineContactCard';
 import { SlidingSegmentedControl } from './components/SlidingSegmentedControl';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { HomePage } from './pages/HomePage';
-import { RulesPage } from './pages/RulesPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { TeamsPage } from './pages/TeamsPage';
-import { ScoreboardPage } from './pages/ScoreboardPage';
-import { AdminPage } from './pages/AdminPage';
 import { GOOGLE_DOC_URL, GOOGLE_FORM_SHORT_URL } from './data/rulesData';
+
+const RulesPage = lazy(() =>
+  import('./pages/RulesPage').then((m) => ({ default: m.RulesPage }))
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const TeamsPage = lazy(() =>
+  import('./pages/TeamsPage').then((m) => ({ default: m.TeamsPage }))
+);
+const ScoreboardPage = lazy(() =>
+  import('./pages/ScoreboardPage').then((m) => ({ default: m.ScoreboardPage }))
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+
+const PageLoadFallback: React.FC = () => (
+  <div
+    className="bento-card"
+    role="status"
+    aria-live="polite"
+    style={{
+      padding: '3rem 1.5rem',
+      textAlign: 'center',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: '0.85rem',
+      minHeight: '320px',
+    }}
+  >
+    <svg
+      width="32"
+      height="32"
+      viewBox="0 0 32 32"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle
+        cx="16"
+        cy="16"
+        r="12"
+        stroke="var(--hairline-strong)"
+        strokeWidth="3"
+      />
+      <path
+        d="M16 4a12 12 0 0 1 12 12"
+        stroke="var(--brand-red)"
+        strokeWidth="3"
+        strokeLinecap="round"
+      >
+        <animateTransform
+          attributeName="transform"
+          type="rotate"
+          from="0 16 16"
+          to="360 16 16"
+          dur="0.8s"
+          repeatCount="indefinite"
+        />
+      </path>
+    </svg>
+    <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.95rem' }}>
+      กำลังโหลดหน้า...
+    </div>
+  </div>
+);
 
 function pageFromHash(): PageId {
   const h = window.location.hash.replace('#', '').split('?')[0].trim() as PageId;
@@ -43,19 +112,38 @@ function pageFromHash(): PageId {
 }
 
 export const App: React.FC = () => {
+  const initialCacheRef = useRef<CachedPublicBundle | null | undefined>(undefined);
+  if (initialCacheRef.current === undefined) {
+    initialCacheRef.current = getCachedPublicBundle();
+  }
+  const initialCache = initialCacheRef.current;
+  const hasSyncedDataRef = useRef<boolean>(Boolean(initialCache));
+
   const [activePage, setActivePage] = useState<PageId>(pageFromHash);
-  const [config, setConfig] = useState<CompetitionConfig>(getConfig);
-  const [teams, setTeams] = useState<RegisteredTeam[]>([]);
-  const [recordScores, setRecordScores] = useState<MissionRecordScore[]>([]);
+  const [config, setConfig] = useState<CompetitionConfig>(() => {
+    const base = getConfig();
+    if (!initialCache?.remoteConfig) return base;
+    return {
+      ...base,
+      ...initialCache.remoteConfig,
+      scriptUrl: base.scriptUrl,
+    };
+  });
+  const [teams, setTeams] = useState<RegisteredTeam[]>(() => initialCache?.teams ?? []);
+  const [recordScores, setRecordScores] = useState<MissionRecordScore[]>(
+    () => initialCache?.recordScores ?? []
+  );
   const [leagueMatches, setLeagueMatches] = useState<LeagueMatch[]>([]);
   const [knockoutSlots, setKnockoutSlots] = useState<KnockoutSlot[]>([]);
   const [appeals, setAppeals] = useState<AppealSubmission[]>([]);
   const [checkIns, setCheckIns] = useState<CheckInRecord[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
-  const [dataSource, setDataSource] = useState<'apps_script' | 'local'>('local');
+  const [dataSource, setDataSource] = useState<'apps_script' | 'local'>(() =>
+    initialCache ? 'apps_script' : 'local'
+  );
   const [rootDriveFolderUrl, setRootDriveFolderUrl] = useState<string>('');
   const [emailQuota, setEmailQuota] = useState<number | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(() => !initialCache);
   const [headerHidden, setHeaderHidden] = useState<boolean>(false);
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
   const footerLineDialogRef = useRef<HTMLDialogElement>(null);
@@ -86,20 +174,29 @@ export const App: React.FC = () => {
 
   useScrollReveal(`${activePage}-${teams.length}`);
 
-  const loadData = useCallback(async (adminKey = '', staffCode = '') => {
-    setIsLoading(true);
+  const loadData = useCallback(async (adminKey = '', staffCode = '', silent = false) => {
+    if (!silent) {
+      setIsLoading(true);
+    }
     const saved = !adminKey ? getStaffSession() : null;
     const effectiveKey = adminKey || saved?.adminKey || '';
     const effectiveCode = staffCode || (saved?.staffCode !== 'ADMIN' ? saved?.staffCode || '' : '');
     const bundle = await fetchCompetitionData(effectiveKey, effectiveCode);
-    setTeams(bundle.teams);
-    setRecordScores(bundle.recordScores);
-    setLeagueMatches(bundle.leagueMatches);
-    setKnockoutSlots(bundle.knockoutSlots);
-    setAppeals(bundle.appeals);
-    setCheckIns(bundle.checkIns);
-    setStaffMembers(bundle.staffMembers);
-    setDataSource(bundle.source);
+    if (bundle.source === 'apps_script') {
+      hasSyncedDataRef.current = true;
+    }
+    const preserveHydratedCache =
+      bundle.source === 'local' && bundle.teams.length === 0 && hasSyncedDataRef.current;
+    if (!preserveHydratedCache) {
+      setTeams(bundle.teams);
+      setRecordScores(bundle.recordScores);
+      setLeagueMatches(bundle.leagueMatches);
+      setKnockoutSlots(bundle.knockoutSlots);
+      setAppeals(bundle.appeals);
+      setCheckIns(bundle.checkIns);
+      setStaffMembers(bundle.staffMembers);
+      setDataSource(bundle.source);
+    }
     if (bundle.rootDriveFolderUrl) {
       setRootDriveFolderUrl(bundle.rootDriveFolderUrl);
     }
@@ -117,7 +214,7 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadData();
+    loadData('', '', Boolean(initialCacheRef.current));
   }, [loadData]);
 
   useEffect(() => {
@@ -273,50 +370,52 @@ export const App: React.FC = () => {
           />
         ) : (
           <div className="container main-page-wrap">
-            {activePage === 'rules' && <RulesPage onNavigate={navigate} />}
-            {activePage === 'register' && (
-              <RegisterPage
-                onNavigate={navigate}
-                onRegistered={() => loadData()}
-                config={config}
-              />
-            )}
-            {activePage === 'teams' && (
-              <TeamsPage
-                teams={teams}
-                isLoading={isLoading}
-                onRefresh={() => loadData()}
-                onNavigate={navigate}
-                dataSource={dataSource}
-              />
-            )}
-            {activePage === 'scoreboard' && (
-              <ScoreboardPage
-                teams={teams}
-                recordScores={recordScores}
-                leagueMatches={leagueMatches}
-                knockoutSlots={knockoutSlots}
-                isLoading={isLoading}
-                onRefresh={() => loadData()}
-              />
-            )}
-            {activePage === 'admin' && (
-              <AdminPage
-                teams={teams}
-                recordScores={recordScores}
-                leagueMatches={leagueMatches}
-                knockoutSlots={knockoutSlots}
-                appeals={appeals}
-                checkIns={checkIns}
-                staffMembers={staffMembers}
-                config={config}
-                dataSource={dataSource}
-                rootDriveFolderUrl={rootDriveFolderUrl}
-                emailQuota={emailQuota}
-                onConfigChange={setConfig}
-                onRefreshAll={(key) => loadData(key)}
-              />
-            )}
+            <Suspense fallback={<PageLoadFallback />}>
+              {activePage === 'rules' && <RulesPage onNavigate={navigate} />}
+              {activePage === 'register' && (
+                <RegisterPage
+                  onNavigate={navigate}
+                  onRegistered={() => loadData()}
+                  config={config}
+                />
+              )}
+              {activePage === 'teams' && (
+                <TeamsPage
+                  teams={teams}
+                  isLoading={isLoading}
+                  onRefresh={() => loadData()}
+                  onNavigate={navigate}
+                  dataSource={dataSource}
+                />
+              )}
+              {activePage === 'scoreboard' && (
+                <ScoreboardPage
+                  teams={teams}
+                  recordScores={recordScores}
+                  leagueMatches={leagueMatches}
+                  knockoutSlots={knockoutSlots}
+                  isLoading={isLoading}
+                  onRefresh={() => loadData()}
+                />
+              )}
+              {activePage === 'admin' && (
+                <AdminPage
+                  teams={teams}
+                  recordScores={recordScores}
+                  leagueMatches={leagueMatches}
+                  knockoutSlots={knockoutSlots}
+                  appeals={appeals}
+                  checkIns={checkIns}
+                  staffMembers={staffMembers}
+                  config={config}
+                  dataSource={dataSource}
+                  rootDriveFolderUrl={rootDriveFolderUrl}
+                  emailQuota={emailQuota}
+                  onConfigChange={setConfig}
+                  onRefreshAll={(key) => loadData(key)}
+                />
+              )}
+            </Suspense>
           </div>
         )}
       </main>
