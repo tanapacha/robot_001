@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   FileText,
   Home,
+  MessageCircle,
   Moon,
   Send,
   Shield,
@@ -22,6 +23,7 @@ import {
   StaffMember,
 } from './types';
 import { fetchCompetitionData, getConfig, getStaffSession } from './services/competitionService';
+import { LineQrDialog } from './components/LineContactCard';
 import { SlidingSegmentedControl } from './components/SlidingSegmentedControl';
 import { useScrollReveal } from './hooks/useScrollReveal';
 import { HomePage } from './pages/HomePage';
@@ -56,6 +58,7 @@ export const App: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [headerHidden, setHeaderHidden] = useState<boolean>(false);
   const [isScrolled, setIsScrolled] = useState<boolean>(false);
+  const footerLineDialogRef = useRef<HTMLDialogElement>(null);
   const [theme, setTheme] = useState<'pearl' | 'obsidian'>(() => {
     try {
       const saved = localStorage.getItem('cenpu_glass_theme_v6');
@@ -393,6 +396,14 @@ export const App: React.FC = () => {
             </a>
             <button
               type="button"
+              className="btn btn-line btn-sm"
+              onClick={() => footerLineDialogRef.current?.showModal()}
+            >
+              <MessageCircle size={14} aria-hidden="true" />
+              LINE สอบถามการแข่งขัน
+            </button>
+            <button
+              type="button"
               className="btn btn-secondary btn-sm"
               onClick={() => navigate('admin')}
             >
@@ -401,6 +412,8 @@ export const App: React.FC = () => {
           </div>
         </div>
       </footer>
+
+      <LineQrDialog dialogRef={footerLineDialogRef} />
 
       {/* FLOATING MOBILE BOTTOM DOCK */}
       <nav className="mobile-bottom-nav" aria-label="เมนูทางลัดบนมือถือ">

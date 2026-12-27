@@ -1067,6 +1067,191 @@ dialog.poster-lightbox-dialog {
 }
 
 /* ============================================================================
+   LINE CONTACT QR CARD & POST-REGISTRATION SPAM NOTICE
+   ============================================================================ */
+.line-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.78rem;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(6, 199, 85, 0.13);
+  color: #058a3b;
+  border: 1px solid rgba(6, 199, 85, 0.28);
+}
+
+:root[data-theme='obsidian'] .line-badge-pill {
+  background: rgba(6, 199, 85, 0.18);
+  color: #4ade80;
+  border-color: rgba(74, 222, 128, 0.32);
+}
+
+.btn-line {
+  background: linear-gradient(135deg, #06c755 0%, #05a847 100%);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: 0 8px 22px -6px rgba(6, 199, 85, 0.45);
+}
+
+.btn-line:hover {
+  background: linear-gradient(135deg, #07d65c 0%, #05b54d 100%);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 12px 26px -6px rgba(6, 199, 85, 0.55);
+}
+
+.line-contact-card {
+  padding: 1.6rem 1.75rem;
+}
+
+.line-contact-grid {
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: 1fr;
+  align-items: center;
+}
+
+@media (min-width: 780px) {
+  .line-contact-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2.25rem;
+  }
+}
+
+.line-contact-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1.15rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.line-contact-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.line-contact-qr-col {
+  display: flex;
+  justify-content: center;
+}
+
+.line-qr-frame {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.85rem 0.85rem 0.7rem;
+  border-radius: 22px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  transition: transform 240ms var(--ease-liquid), box-shadow 240ms ease;
+}
+
+.line-qr-frame:hover {
+  transform: translateY(-3px) scale(1.015);
+  box-shadow: 0 18px 36px -8px rgba(6, 199, 85, 0.28);
+}
+
+.line-qr-img {
+  display: block;
+  border-radius: 12px;
+  object-fit: contain;
+  background: #ffffff;
+}
+
+.line-qr-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #1e2430;
+}
+
+.line-contact-compact {
+  padding: 1rem 1.1rem;
+  border-radius: 22px;
+  background: var(--lg-glass-surface);
+  backdrop-filter: var(--lg-blur-card);
+  -webkit-backdrop-filter: var(--lg-blur-card);
+  border: 1px solid var(--lg-border);
+  box-shadow: var(--lg-shadow-card);
+}
+
+.line-contact-compact-head {
+  margin-block-end: 0.75rem;
+}
+
+.line-contact-compact-body {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+
+.line-qr-thumb-btn {
+  flex-shrink: 0;
+  padding: 0.4rem;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  transition: transform 200ms var(--ease-liquid);
+}
+
+.line-qr-thumb-btn:hover {
+  transform: scale(1.04);
+}
+
+dialog.line-qr-dialog {
+  width: min(92vw, 25rem);
+}
+
+.spam-notice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1.05rem 1.25rem;
+  margin-block-end: 1.25rem;
+  border-radius: 20px;
+  background: var(--status-warn-bg);
+  border: 1.5px solid rgba(217, 119, 6, 0.32);
+  color: var(--text-primary);
+  box-shadow: 0 8px 24px -10px rgba(217, 119, 6, 0.22);
+}
+
+.spam-notice-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  background: rgba(217, 119, 6, 0.15);
+  color: var(--status-warn);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+:root[data-theme='obsidian'] .spam-notice-card {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(251, 191, 36, 0.34);
+}
+
+:root[data-theme='obsidian'] .spam-notice-icon {
+  background: rgba(251, 191, 36, 0.18);
+  color: #fbbf24;
+}
+
+/* ============================================================================
    SEARCH HIGHLIGHT & FLOATING GLASS TOAST
    ============================================================================ */
 .rule-search-mark {

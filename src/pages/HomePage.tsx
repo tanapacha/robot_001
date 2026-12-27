@@ -22,9 +22,10 @@ import {
   RegisteredTeam,
 } from '../types';
 import { InteractiveRobotStage } from '../components/InteractiveRobotStage';
+import { LineContactCard } from '../components/LineContactCard';
 import { SpotlightCard } from '../components/SpotlightCard';
 import { useCountUp } from '../hooks/useCountUp';
-import { GOOGLE_DOC_PDF_EXPORT_URL } from '../data/rulesData';
+import { GOOGLE_DOC_PDF_EXPORT_URL, LINE_CONTACT_GROUP_URL } from '../data/rulesData';
 import { compareMissionScores } from '../services/competitionService';
 
 interface HomePageProps {
@@ -503,7 +504,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                         <Phone size={17} style={{ color: 'var(--brand-red)', flexShrink: 0 }} aria-hidden="true" />
                         <div>
                           <div className="poster-hl-label">สอบถามรายละเอียดเพิ่มเติม</div>
-                          <div className="poster-hl-val">เพจเฟซบุ๊ก Computer Education NPU Thailand • โทร. 098-805-5758 (ผู้ติดต่อประสานงาน)</div>
+                          <div className="poster-hl-val">
+                            เพจเฟซบุ๊ก Computer Education NPU Thailand • โทร. 098-805-5758 (ผู้ติดต่อประสานงาน) •{' '}
+                            <a
+                              href={LINE_CONTACT_GROUP_URL}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#058a3b', textDecoration: 'underline', fontWeight: 700 }}
+                            >
+                              กลุ่ม LINE สอบถาม
+                            </a>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1070,6 +1081,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 แผนที่นำทาง
               </a>
             </SpotlightCard>
+          </div>
+
+          {/* OFFICIAL LINE INQUIRY QR CODE CARD */}
+          <div
+            className="bento-grid"
+            style={{ marginBlockStart: '1.25rem' }}
+          >
+            <LineContactCard className="col-span-12" id="contact-line" />
           </div>
 
           {/* ACT 4: FLAGSHIP CLOSING CTA BANNER */}

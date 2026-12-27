@@ -29,6 +29,10 @@ export const GOOGLE_FORM_SHORT_URL = 'https://forms.gle/bBvxCqq2DrZZswPb6';
 export const GOOGLE_FORM_RESPONSE_URL =
   'https://docs.google.com/forms/d/e/1FAIpQLSey0FtY1wzavQlPAe7XX2Z0IOrhd-_PZRAm4QhQDf5VrbqSbg/formResponse';
 
+export const LINE_CONTACT_GROUP_URL = 'https://line.me/R/ti/g/SLNukFkHga';
+
+export const LINE_CONTACT_QR_SRC = './line-contact-qr.png';
+
 export const ALLOWED_ITEMS: QuickRuleItem[] = [
   {
     title: 'ใช้ชุดหุ่นยนต์และบอร์ดที่ผู้จัดเตรียมให้เท่านั้น',

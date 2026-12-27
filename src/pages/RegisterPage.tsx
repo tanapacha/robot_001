@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FolderOpen,
+  MailWarning,
   Plus,
   Send,
   Trash2,
@@ -27,6 +28,7 @@ import {
 import { validateUploadFile } from '../utils/security';
 import { GOOGLE_FORM_SHORT_URL } from '../data/rulesData';
 import { EditorialPageHeader } from '../components/EditorialPageHeader';
+import { LineContactCard } from '../components/LineContactCard';
 import { TeamPassTicket } from '../components/TeamPassTicket';
 import { PersonBadgeDeck } from '../components/PersonBadgeDeck';
 
@@ -114,6 +116,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
     teamName: string;
     school: string;
     robotName: string;
+    email: string;
     driveFolderUrl: string;
     syncedVia: 'apps_script' | 'direct_google_form';
   } | null>(null);
@@ -310,6 +313,7 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
       teamName: form.teamName,
       school: form.school,
       robotName: form.robotName,
+      email: form.email.trim(),
       driveFolderUrl: res.driveFolderUrl,
       syncedVia: res.syncedVia,
     });
@@ -348,6 +352,22 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
           </p>
         </div>
 
+        <div className="spam-notice-card" role="note" aria-label="แจ้งเตือนการตรวจสอบอีเมลและจดหมายขยะ">
+          <span className="spam-notice-icon" aria-hidden="true">
+            <MailWarning size={20} />
+          </span>
+          <div style={{ fontSize: '0.9rem', lineHeight: 1.55 }}>
+            <div style={{ fontWeight: 700, color: 'var(--status-warn)', marginBlockEnd: '0.2rem' }}>
+              แจ้งเตือนสำคัญ: หากไม่เห็นอีเมลแจ้งเตือน ให้ไปเช็คที่ "จดหมายขยะ" (Spam / Junk Mail)
+            </div>
+            <div style={{ color: 'var(--text-secondary)' }}>
+              ระบบจะส่งอีเมลแจ้งเตือนและสถานะการตรวจสอบเอกสารไปยังอีเมล{' '}
+              {receipt.email ? <strong className="mono">{receipt.email}</strong> : 'ที่ท่านลงทะเบียนไว้'}{' '}
+              หากไม่พบในกล่องจดหมายเข้า (Inbox) กรุณาตรวจสอบในโฟลเดอร์ <strong>จดหมายขยะ (Spam / Junk Mail)</strong> หรือโฟลเดอร์โปรโมชันด้วย
+            </div>
+          </div>
+        </div>
+
         <div className="bento-card" style={{ padding: '1.5rem', marginBlockEnd: '1.25rem' }}>
           <PersonBadgeDeck
             teamCode={receipt.teamCode}
@@ -376,6 +396,10 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
           <div>
             โฟลเดอร์ชื่อ <code className="mono" style={{ fontWeight: 700 }}>{receipt.teamCode}_{receipt.teamName}</code> ถูกจัดเก็บไว้ในระบบอย่างปลอดภัย (สิทธิ์ดูอย่างเดียว) หากต้องการส่งไฟล์เพิ่มหรือดาวน์โหลดบัตรประจำตัวย้อนหลัง สามารถใช้ <strong>รหัสทีม ({receipt.teamCode}) + เบอร์โทรติดต่อหลัก</strong> ได้ที่หน้า <strong>รายชื่อทีม</strong>
           </div>
+        </div>
+
+        <div style={{ marginBlockEnd: '1.35rem' }}>
+          <LineContactCard variant="compact" />
         </div>
 
         <div
@@ -1164,6 +1188,9 @@ export const RegisterPage: React.FC<RegisterPageProps> = ({
           mentorName={form.mentorName}
           readinessPct={readinessPct}
         />
+        <div style={{ marginBlockStart: '1rem' }}>
+          <LineContactCard variant="compact" />
+        </div>
       </aside>
       </div>
     </div>
